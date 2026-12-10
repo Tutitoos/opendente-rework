@@ -273,10 +273,7 @@ final class SMCService: @unchecked Sendable {
         // Copy bytes into the tuple
         writeInput.bytes = bytesToTuple(bytes)
 
-        let writeOutput = try callSMC(input: writeInput)
-        if writeOutput.result != 0 {
-            throw SMCError.writeFailed(key, writeOutput.result)
-        }
+        _ = try callSMC(input: writeInput, writing: true)
     }
 
     // MARK: - Convenience Readers
@@ -342,7 +339,7 @@ final class SMCService: @unchecked Sendable {
 
     // MARK: - Private
 
-    private func callSMC(input: SMCParamStruct) throws -> SMCParamStruct {
+    private func callSMC(input: SMCParamStruct, writing: Bool = false) throws -> SMCParamStruct {
         var inputData = input
         var outputData = SMCParamStruct()
         let inputSize = MemoryLayout<SMCParamStruct>.stride
@@ -371,7 +368,8 @@ final class SMCService: @unchecked Sendable {
             } else {
                 smcLog.error("SMC result error: result=\(outputData.result, privacy: .public) key=\(keyStr, privacy: .public) cmd=\(input.data8, privacy: .public)")
             }
-            throw SMCError.readFailed(keyStr, outputData.result)
+            throw writing ? SMCError.writeFailed(keyStr, outputData.result)
+                          : SMCError.readFailed(keyStr, outputData.result)
         }
 
         return outputData

@@ -78,11 +78,12 @@ func sleepWakeCallback(
 
     case HelperPowerMessage.systemWillSleep.rawValue:
         log.info("System will sleep — suspending watchdog")
-        watchdog.suspend()
+        // Inhibit first: a recovery reset inside it resumes the watchdog, which must stay suspended.
         // Defense-in-depth: inhibit charging if app synced the setting.
         // Runs in kernel power transition context — fires even if app's XPC
         // call didn't complete before macOS suspended the app process.
         delegate.inhibitChargingOnSleep()
+        watchdog.suspend()
         // Allow sleep to proceed
         let arg = Int(Int(bitPattern: messageArgument))
         IOAllowPowerChange(sleepRootPort, arg)

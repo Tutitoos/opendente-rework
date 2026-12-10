@@ -36,6 +36,19 @@ struct LoginItemControllerTests {
         }
     }
 
+    @Test func initDoesNotWriteSettingsUntilRefresh() {
+        let name = "com.opendente.tests.login." + UUID().uuidString
+        let defaults = UserDefaults(suiteName: name)!
+        defer { defaults.removePersistentDomain(forName: name) }
+        let settings = AppSettings(defaults: defaults)
+        let service = FakeLoginItemService()
+        service.status = .enabled
+        let controller = LoginItemController(settings: settings, service: service)
+        #expect(controller.isEnabled && !settings.launchAtLogin)
+        controller.refresh()
+        #expect(settings.launchAtLogin)
+    }
+
     @Test func externalChangeIsReconciled() {
         withController { controller, service, settings in
             controller.setEnabled(true)

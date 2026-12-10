@@ -124,6 +124,18 @@ struct HelperStatusMonitorTests {
         }
     }
 
+    @Test func startDefersFirstProbeUntilAfterLaunchWiring() async {
+        let probe = HelperVersionProbeBox()
+        let monitor = HelperStatusMonitor(bundledMetadata: metadata, registration: { .enabled },
+            versionProbe: { probe.capture($0) },
+            releaseLookup: HelperReleaseLookup(request: { _ in (Data(), 404) }))
+        monitor.start()
+        #expect(probe.count == 0)
+        await helperStatusDrain()
+        #expect(probe.count == 1)
+        monitor.stop()
+    }
+
     @Test func restoredConnectionReplacesAnyPendingProbe() async {
         let probe = HelperVersionProbeBox()
         let monitor = HelperStatusMonitor(bundledMetadata: metadata, registration: { .enabled },
@@ -220,6 +232,7 @@ private func helperStatusWait(_ condition: () -> Bool) async {
 private final class HelperVersionProbeBox: @unchecked Sendable {
     private let lock = NSLock()
     private var callbacks: [@Sendable (String) -> Void] = []
+    var count: Int { lock.withLock { callbacks.count } }
     func capture(_ callback: @escaping @Sendable (String) -> Void) { lock.withLock { callbacks.append(callback) } }
     func reply(index: Int, version: String) {
         let callback = lock.withLock { callbacks[index] }

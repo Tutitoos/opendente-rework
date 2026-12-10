@@ -174,7 +174,9 @@ final class HelperStatusMonitor: ObservableObject {
             .sink { [weak self] _ in Task { @MainActor in self?.connectionLost() } }.store(in: &observers)
         NotificationCenter.default.publisher(for: .openDenteHelperConnectionRestored)
             .sink { [weak self] _ in Task { @MainActor in self?.connectionRestored() } }.store(in: &observers)
-        refresh()
+        // Deferred so the client's connection exists first; probing before it
+        // would report a spurious helper.unavailable on every cold launch.
+        Task { @MainActor [weak self] in self?.refresh() }
         checkForUpdates()
     }
 

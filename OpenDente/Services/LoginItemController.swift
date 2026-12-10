@@ -42,7 +42,11 @@ final class LoginItemController: ObservableObject {
     init(settings: AppSettings, service: (any LoginItemServicing)? = nil) {
         self.settings = settings
         self.service = service ?? SystemLoginItemService()
-        refresh()
+        // Read-only: init runs while SwiftUI builds a view, so settings are synced later by refresh().
+        let status = self.service.status
+        lastObservedStatus = status
+        isEnabled = status == .enabled
+        requiresApproval = status == .requiresApproval
     }
 
     func refresh() {
