@@ -1235,6 +1235,17 @@ final class ChargingManagerTests: XCTestCase {
             "Flag should remain true — no repeated notification")
     }
 
+    func testVerification_withoutSMCControlNeverReportsInhibitFailure() {
+        manager.isHelperInstalled = false
+        manager.evaluateState(makeBatteryState(percentage: 90, isCharging: true))
+        for _ in 1...5 {
+            manager.evaluateState(makeBatteryState(percentage: 90, isCharging: true))
+        }
+        XCTAssertEqual(manager.inhibitRetryCount, 0)
+        XCTAssertFalse(manager.didNotifyInhibitExhausted)
+        XCTAssertTrue(mock.calls.isEmpty)
+    }
+
     func testVerification_exhaustionFlagResetsWhenIOKitConfirms() {
         manager.evaluateState(makeBatteryState(percentage: 90))
 

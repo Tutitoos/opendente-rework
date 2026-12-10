@@ -72,6 +72,9 @@ final class SMCValueTests: XCTestCase {
         XCTAssertNil(BatteryReadingParser.batteryTemperature(makeValue(dataType: "ui16", bytes: [0x80, 0x19])))
         XCTAssertNil(BatteryReadingParser.batteryTemperature(makeValue(dataType: "flt ", bytes: [0x80, 0x19])))
         XCTAssertNil(BatteryReadingParser.batteryTemperature(makeValue(dataType: "flt ", bytes: bitsToLE(Float.nan.bitPattern))))
+        XCTAssertNil(BatteryReadingParser.batteryTemperature(makeValue(dataType: "flt ", bytes: bitsToLE(Float(100).bitPattern))))
+        XCTAssertNil(BatteryReadingParser.batteryTemperature(makeValue(dataType: "flt ", bytes: bitsToLE(Float(1e6).bitPattern))))
+        XCTAssertEqual(BatteryReadingParser.batteryTemperature(makeValue(dataType: "flt ", bytes: bitsToLE(Float(99).bitPattern))), 99)
     }
 
     func testFloat_roomTemperature() {

@@ -273,6 +273,8 @@ final class HelperStatusMonitor: ObservableObject {
                               code: version == nil ? "helper.unavailable" : old.connection == .notResponding ? "helper.reconnected" : "helper.responding",
                               values: ["version": version ?? "", "reason": failure ?? "", "compatibility": snapshot.compatibility.rawValue]))
         }
+        // The client gives up after its reconnect budget; re-arm it while the helper is registered.
+        if version == nil, snapshot.registration == .enabled { recoverConnection() }
     }
 
     func checkForUpdates() {

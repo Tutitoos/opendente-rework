@@ -112,6 +112,18 @@ struct HelperStatusMonitorTests {
     }
 
 
+    @Test func failedProbeReArmsClientOnlyWhileHelperIsRegistered() async {
+        for (state, expected) in [(HelperRegistrationState.enabled, 1), (.notRegistered, 0)] {
+            var recoveries = 0
+            let monitor = HelperStatusMonitor(bundledMetadata: metadata, registration: { state },
+                versionProbe: { $0("") }, recoverConnection: { recoveries += 1 })
+            monitor.refresh()
+            await helperStatusDrain()
+            #expect(recoveries == expected)
+            monitor.stop()
+        }
+    }
+
     @Test func restoredConnectionReplacesAnyPendingProbe() async {
         let probe = HelperVersionProbeBox()
         let monitor = HelperStatusMonitor(bundledMetadata: metadata, registration: { .enabled },

@@ -454,6 +454,47 @@ struct NativeChargingManagerTests {
         #expect(manager.canControlChargeLimit)
     }
 
+    @Test func userRefreshRetriesAFailedSMCReleaseButPollingDoesNot() {
+        let fixture = NativeManagerFixture()
+        defer { fixture.cleanUp() }
+        disableNativeFixtureLegacyExtras(fixture.settings)
+        let helper = NativeDeferredSMCControl()
+        fixture.native.readError = NativeChargeLimitError.unavailable
+        let manager = ChargingManager(settings: fixture.settings, helper: helper, battery: fixture.battery,
+                                      sleepAssertion: fixture.sleep, nativeChargeLimitControl: fixture.native)
+        manager.chargingAPI = .legacy
+        manager.isHelperInstalled = true
+        manager.evaluateState(makeBatteryState(percentage: 80))
+        helper.reply(0, success: true)
+        fixture.native.readError = nil
+        manager.refreshNativeChargeLimit()
+        helper.reply(1, success: false)
+        manager.refreshNativeChargingPolicy()
+        #expect(helper.calls == [.inhibit, .enable])
+
+        manager.refreshNativeChargingPolicyFromUser()
+        #expect(helper.calls == [.inhibit, .enable, .enable])
+        helper.reply(2, success: true)
+        #expect(!manager.isReleasingSMCForNative)
+        #expect(manager.canControlChargeLimit)
+    }
+
+    @Test func nativeHandoffReturnsForcedMagSafeLEDToAutomatic() {
+        let fixture = NativeManagerFixture(smcAPI: .legacy)
+        defer { fixture.cleanUp() }
+        disableNativeFixtureLegacyExtras(fixture.settings)
+        fixture.native.readError = NativeChargeLimitError.unavailable
+        fixture.manager.isHelperInstalled = true
+        fixture.manager.start()
+        fixture.manager.lastLEDColor = HelperConstants.ledOrange
+
+        fixture.native.readError = nil
+        fixture.manager.refreshNativeChargeLimit()
+        #expect(fixture.manager.isUsingNativeChargeLimit)
+        #expect(fixture.helper.calls == [.inhibit, .enable, .led])
+        #expect(fixture.manager.lastLEDColor == nil)
+    }
+
     @Test func returningToNativeInvalidatesOldSMCReplyAndQueuedWrite() {
         let fixture = NativeManagerFixture()
         defer { fixture.cleanUp() }

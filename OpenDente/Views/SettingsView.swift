@@ -576,7 +576,7 @@ struct ChargingTab: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
             Button(L10n.tr("Refresh macOS Settings")) {
-                charging.refreshNativeChargingPolicy()
+                charging.refreshNativeChargingPolicyFromUser()
                 monthly.refreshAvailability()
             }
         }

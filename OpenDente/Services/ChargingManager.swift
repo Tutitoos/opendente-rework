@@ -403,6 +403,13 @@ final class ChargingManager: ObservableObject {
         refreshOptimizedCharging()
     }
 
+    /// User-initiated refresh. Unlike the poll-driven refresh it also retries a failed
+    /// SMC release; otherwise one failed reply would block native control until quit.
+    func refreshNativeChargingPolicyFromUser() {
+        retryNativeSMCRelease()
+        refreshNativeChargingPolicy()
+    }
+
     private func refreshOptimizedCharging() {
         guard let nativeChargeLimitControl else { return }
         do {
@@ -638,6 +645,11 @@ final class ChargingManager: ObservableObject {
         didNotifyInhibitExhausted = false
         systemChargeLimitConflict = false
         heatProtectionTimer = nil
+        // The SMC-only LED paths early-return once native policy is active.
+        if let color = lastLEDColor, color != HelperConstants.ledAuto {
+            helper.setMagSafeLED(color: HelperConstants.ledAuto, completion: nil)
+        }
+        lastLEDColor = nil
         if isPreventingSleep {
             sleepAssertion.allowSleep()
             isPreventingSleep = false
@@ -650,6 +662,8 @@ final class ChargingManager: ObservableObject {
     private func enterNativePolicyIfNeeded() {
         guard nativeChargeLimitControl != nil, !isUsingNativeChargeLimit else { return }
         isUsingNativeChargeLimit = true
+        // The helper may still hold a stop-charging-on-sleep policy from the SMC era.
+        syncSleepSettingsWithHelper()
         let activeMayInhibit = activeControlOperation?.operation == .inhibitCharging ||
             activeControlOperation?.operation == .forceDischarge(true)
         if ownsSMCChargingGate || ownsSMCDischargeGate || dischargeMayBeActive || activeMayInhibit {
@@ -960,6 +974,8 @@ final class ChargingManager: ObservableObject {
 
     /// Runs for all exits from evaluation, including heat and cooldown holds.
     private func verifyInhibitedCharging(_ state: BatteryState, percentage pct: Int) {
+        // Without SMC control no inhibit was ever sent, so there is nothing to verify.
+        guard supportsSMCControls else { return }
         // Verification: system is the source of truth.
         // If we think charging is inhibited but IOKit still reports isCharging,
         // the SMC write may not have taken effect — re-send.

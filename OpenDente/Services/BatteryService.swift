@@ -40,7 +40,7 @@ enum BatteryReadingParser {
         case ("sp78", 2): value.sp78Value
         default: nil
         }
-        guard let temperature, temperature.isFinite, temperature >= -20 else { return nil }
+        guard let temperature, temperature.isFinite, temperature >= -20, temperature < 100 else { return nil }
         return temperature
     }
 
