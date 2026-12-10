@@ -76,6 +76,65 @@ final class NotificationServiceTests: XCTestCase {
         XCTAssertEqual(service.lastEvent, .chargeLimitReached)
         XCTAssertEqual(sender.requests.count, 2)
     }
+
+    // MARK: - Long plugged
+
+    private final class Clock { var date = Date(timeIntervalSince1970: 1_800_000_000) }
+
+    private func longPluggedService(_ clock: Clock) -> NotificationService {
+        settings.notifyLongPlugged = true
+        settings.longPluggedHours = 12
+        return NotificationService(sender: sender, now: { clock.date })
+    }
+
+    func testLongPlugged_firesOnceAtTheConfiguredHoursAndOnlyAtTheLimit() {
+        let clock = Clock()
+        let service = longPluggedService(clock)
+        let plugged = makeBatteryState(percentage: 80)
+        service.handlePluggedDuration(plugged, mode: .paused, settings: settings)
+        clock.date.addTimeInterval(12 * 3600 - 60)
+        service.handlePluggedDuration(plugged, mode: .paused, settings: settings)
+        XCTAssertEqual(sender.requests.count, 0, "11 h 59 m is too early")
+        clock.date.addTimeInterval(60)
+        service.handlePluggedDuration(plugged, mode: .charging, settings: settings)
+        XCTAssertEqual(sender.requests.count, 0, "Not at the limit: wait")
+        service.handlePluggedDuration(plugged, mode: .paused, settings: settings)
+        XCTAssertEqual(sender.requests.count, 1)
+        clock.date.addTimeInterval(3600)
+        service.handlePluggedDuration(plugged, mode: .paused, settings: settings)
+        XCTAssertEqual(sender.requests.count, 1, "Once per plug-in session")
+    }
+
+    func testLongPlugged_unplugStartsANewSession() {
+        let clock = Clock()
+        let service = longPluggedService(clock)
+        let plugged = makeBatteryState(percentage: 80)
+        service.handlePluggedDuration(plugged, mode: .paused, settings: settings)
+        clock.date.addTimeInterval(13 * 3600)
+        service.handlePluggedDuration(plugged, mode: .paused, settings: settings)
+        XCTAssertEqual(sender.requests.count, 1)
+        service.handlePluggedDuration(makeBatteryState(percentage: 80, isPluggedIn: false), mode: .onBattery, settings: settings)
+        service.handlePluggedDuration(plugged, mode: .paused, settings: settings)
+        clock.date.addTimeInterval(13 * 3600)
+        service.handlePluggedDuration(plugged, mode: .paused, settings: settings)
+        XCTAssertEqual(sender.requests.count, 2)
+    }
+
+    func testLongPlugged_isOffByDefaultAndSurvivesAClockSetBackwards() {
+        let clock = Clock()
+        let service = NotificationService(sender: sender, now: { clock.date })
+        let plugged = makeBatteryState(percentage: 80)
+        service.handlePluggedDuration(plugged, mode: .paused, settings: settings)
+        clock.date.addTimeInterval(100 * 3600)
+        service.handlePluggedDuration(plugged, mode: .paused, settings: settings)
+        XCTAssertEqual(sender.requests.count, 0, "Disabled unless the user opts in")
+        settings.notifyLongPlugged = true
+        clock.date.addTimeInterval(-200 * 3600)
+        service.handlePluggedDuration(plugged, mode: .paused, settings: settings)
+        clock.date.addTimeInterval(11 * 3600)
+        service.handlePluggedDuration(plugged, mode: .paused, settings: settings)
+        XCTAssertEqual(sender.requests.count, 0, "The session restarted at the new clock time")
+    }
 }
 
 @MainActor

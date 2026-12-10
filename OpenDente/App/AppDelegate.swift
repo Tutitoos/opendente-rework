@@ -121,6 +121,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 guard let self else { return }
                 NotificationService.shared.handleBatteryState(state, mode: self.charging.mode, settings: self.settings,
                                                              controlAvailable: self.charging.supportsSMCControls)
+                NotificationService.shared.handlePluggedDuration(state, mode: self.charging.mode, settings: self.settings,
+                                                                controlAvailable: self.charging.canControlChargeLimit)
             }
             .store(in: &cancellables)
 

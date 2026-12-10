@@ -349,6 +349,12 @@ struct NotificationsTab: View {
                     .disabled(!charging.supportsSMCControls)
                 Toggle(L10n.tr("Discharge Complete"), isOn: $settings.notifyDischargeComplete)
                     .disabled(!charging.supportsSMCControls)
+                Toggle(L10n.tr("Plugged In for a Long Time"), isOn: $settings.notifyLongPlugged)
+                    .disabled(!charging.canControlChargeLimit)
+                if settings.notifyLongPlugged {
+                    Stepper(L10n.format("After %d hours at the limit", settings.longPluggedHours),
+                            value: $settings.longPluggedHours, in: 1...72)
+                }
             }
             .disabled(!settings.showNotifications)
 

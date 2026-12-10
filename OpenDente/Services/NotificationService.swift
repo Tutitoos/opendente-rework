@@ -27,9 +27,13 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate {
     static let shared = NotificationService()
 
     private let sender: any NotificationDelivering
+    private let now: () -> Date
     private var deliveryGeneration = 0
+    private var pluggedSince: Date?
+    private var didNotifyLongPlugged = false
 
-    init(sender: (any NotificationDelivering)? = nil) {
+    init(sender: (any NotificationDelivering)? = nil, now: @escaping () -> Date = Date.init) {
+        self.now = now
         self.sender = sender ?? SystemNotificationDelivery()
         super.init()
         if sender == nil { UNUserNotificationCenter.current().delegate = self }
@@ -51,6 +55,7 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate {
         case dischargeComplete
         case systemChargeLimitConflict
         case inhibitFailed
+        case longPlugged
     }
 
     /// Last event sent — used to prevent duplicate notifications.
@@ -119,6 +124,9 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate {
         case .inhibitFailed:
             content.title = L10n.tr("Charging Control Failed")
             content.body = L10n.tr("Unable to stop charging. Try unplugging and re-plugging the charger.")
+        case .longPlugged:
+            content.title = L10n.tr("Plugged In for a Long Time")
+            content.body = L10n.format("Your Mac has been plugged in at the charge limit for %d hours.", settings.longPluggedHours)
         }
         content.sound = .default
 
@@ -170,6 +178,27 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate {
         }
     }
 
+    /// One notice per plug-in session, once the Mac has been plugged in for `longPluggedHours` and is
+    /// sitting at its limit. The clock runs from plug-in, not from the last pause, because native
+    /// charging resumes briefly after the battery drops below the limit.
+    func handlePluggedDuration(_ state: BatteryState, mode: ChargingMode, settings: AppSettings,
+                               controlAvailable: Bool = true) {
+        guard state.hasValidBatteryReading else { return }
+        guard state.isPluggedIn else {
+            pluggedSince = nil
+            didNotifyLongPlugged = false
+            if lastEvent == .longPlugged { lastEvent = nil }
+            return
+        }
+        let date = now()
+        // A clock set backwards must not leave the session start in the future.
+        if pluggedSince == nil || pluggedSince! > date { pluggedSince = date }
+        guard controlAvailable, mode == .paused, !didNotifyLongPlugged,
+              date.timeIntervalSince(pluggedSince!) >= Double(settings.longPluggedHours) * 3600 else { return }
+        didNotifyLongPlugged = true
+        send(.longPlugged, settings: settings)
+    }
+
     private func isEnabled(_ event: Event, settings: AppSettings) -> Bool {
         switch event {
         case .chargeLimitReached: return settings.notifyChargeLimitReached
@@ -178,6 +207,7 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate {
         case .dischargeComplete:  return settings.notifyDischargeComplete
         case .systemChargeLimitConflict: return true  // always notify — important warning
         case .inhibitFailed:            return true  // always notify — safety critical
+        case .longPlugged:        return settings.notifyLongPlugged
         }
     }
 }

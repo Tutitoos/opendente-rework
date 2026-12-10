@@ -206,6 +206,20 @@ final class AppSettings: ObservableObject {
         set { objectWillChange.send(); defaults.set(newValue, forKey: "notifyDischargeComplete") }
     }
 
+    var notifyLongPlugged: Bool {
+        get { defaults.object(forKey: "notifyLongPlugged") as? Bool ?? false }
+        set { objectWillChange.send(); defaults.set(newValue, forKey: "notifyLongPlugged") }
+    }
+
+    /// Hours plugged in at the limit before the long-plugged notice (1-72).
+    var longPluggedHours: Int {
+        get {
+            let v = defaults.integer(forKey: "longPluggedHours")
+            return v == 0 ? 12 : min(72, max(1, v))
+        }
+        set { objectWillChange.send(); defaults.set(min(72, max(1, newValue)), forKey: "longPluggedHours") }
+    }
+
     // MARK: - Popover Detail Items
 
     /// Ordered list of enabled detail items in the popover

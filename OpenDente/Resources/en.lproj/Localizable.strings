@@ -496,3 +496,8 @@
 "Add Rule" = "Add Rule";
 "Delete Rule" = "Delete Rule";
 "During a window the limit changes to the chosen value and returns to your usual limit afterwards. Changing the limit yourself during a window cancels the rule until the window ends." = "During a window the limit changes to the chosen value and returns to your usual limit afterwards. Changing the limit yourself during a window cancels the rule until the window ends.";
+
+/* Long plugged notice */
+"Plugged In for a Long Time" = "Plugged In for a Long Time";
+"Your Mac has been plugged in at the charge limit for %d hours." = "Your Mac has been plugged in at the charge limit for %d hours.";
+"After %d hours at the limit" = "After %d hours at the limit";
