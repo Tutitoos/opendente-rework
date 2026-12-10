@@ -131,6 +131,7 @@ struct HistoryTab: View {
                 HStack {
                     Button(L10n.tr("Refresh")) { refresh &+= 1 }
                     Button(L10n.tr("Export History…")) { export() }
+                    Button(L10n.tr("Export CSV…")) { exportCSV() }
                     Spacer()
                     Button(L10n.tr("Clear History…"), role: .destructive) { showClearConfirmation = true }
                 }.font(.caption)
@@ -312,6 +313,19 @@ struct HistoryTab: View {
             self.error = error.localizedDescription
         }
         loading = false
+    }
+
+    private func exportCSV() {
+        let panel = NSSavePanel()
+        panel.title = L10n.tr("Export Local History")
+        panel.prompt = L10n.tr("Export")
+        panel.allowedContentTypes = [.commaSeparatedText]
+        panel.nameFieldStringValue = "OpenDente-history.csv"
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        Task {
+            do { try await recorder.store.exportHistoryCSV(to: url) }
+            catch { self.error = error.localizedDescription }
+        }
     }
 
     private func export() {

@@ -175,16 +175,55 @@ actor LocalActivityStore {
         return .init(events: events, damagedRecords: damaged)
     }
 
-    func exportHistory(to destination: URL, now: Date = Date()) throws {
+    /// Writes through a private temporary file on the destination volume, then renames, so a
+    /// failed or cancelled export never replaces an existing file with a partial one.
+    private func writeAtomically(to destination: URL, name: String, _ body: (FileHandle) throws -> Void) throws {
         let scratch = try files.url(for: .itemReplacementDirectory, in: .userDomainMask,
                                     appropriateFor: destination, create: true)
         defer { try? files.removeItem(at: scratch) }
-        let temporary = scratch.appendingPathComponent("history.json")
+        let temporary = scratch.appendingPathComponent(name)
         guard files.createFile(atPath: temporary.path, contents: nil, attributes: [.posixPermissions: 0o600]) else {
             throw CocoaError(.fileWriteUnknown)
         }
         let output = try FileHandle(forWritingTo: temporary)
         defer { try? output.close() }
+        try body(output)
+        try output.close()
+        try Task.checkCancellation()
+        // The replacement directory is on the destination volume, so rename commits atomically.
+        guard rename(temporary.path, destination.path) == 0 else {
+            throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+        }
+    }
+
+    /// One row per stored minute: UTC ISO-8601 timestamp, AC flag, limit, reading count, then the
+    /// minute's average of every `HistoryMetric`. Missing values are empty cells.
+    func exportHistoryCSV(to destination: URL, now: Date = Date()) throws {
+        try writeAtomically(to: destination, name: "history.csv") { output in
+            let formatter = ISO8601DateFormatter()
+            let metrics = HistoryMetric.allCases
+            let header = (["timestamp", "onAC", "limit", "readingCount"] + metrics.map(\.rawValue)).joined(separator: ",")
+            try output.write(contentsOf: Data((header + "\n").utf8))
+            _ = try visitMinutes(since: .distantPast, now: now) { rows in
+                var buffer = ""
+                for row in rows {
+                    let cells = [formatter.string(from: row.timestamp), row.onAC.map { String($0) } ?? "",
+                                 row.limit.map { String($0) } ?? "", String(row.readingCount)]
+                        + metrics.map { row.value($0).map { String($0) } ?? "" }
+                    buffer += cells.joined(separator: ",") + "\n"
+                }
+                try output.write(contentsOf: Data(buffer.utf8))
+            }
+        }
+    }
+
+    func exportHistory(to destination: URL, now: Date = Date()) throws {
+        try writeAtomically(to: destination, name: "history.json") { output in
+            try writeHistoryJSON(to: output, now: now)
+        }
+    }
+
+    private func writeHistoryJSON(to output: FileHandle, now: Date) throws {
         let encoder = Self.encoder()
         try output.write(contentsOf: Data(#"{"schemaVersion":1,"timezone":"UTC","exportedAt":"#.utf8))
         try output.write(contentsOf: encoder.encode(now))
@@ -204,12 +243,6 @@ actor LocalActivityStore {
         try output.write(contentsOf: Data(#"],"dailyHealth":"#.utf8))
         try output.write(contentsOf: encoder.encode(health.rows))
         try output.write(contentsOf: Data(",\"damagedRecords\":\(damaged + health.damaged)}".utf8))
-        try output.close()
-        try Task.checkCancellation()
-        // The replacement directory is on the destination volume, so rename commits atomically.
-        guard rename(temporary.path, destination.path) == 0 else {
-            throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
-        }
     }
 
     func exportEvents(now: Date = Date()) throws -> Data {

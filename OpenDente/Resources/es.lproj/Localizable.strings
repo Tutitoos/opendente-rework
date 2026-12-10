@@ -481,3 +481,12 @@
 /* One-off full charge */
 "Charge to 100% Once" = "Cargar al 100 % una vez";
 "Cancel Full Charge" = "Cancelar carga completa";
+
+/* CSV export */
+"Export CSV…" = "Exportar CSV…";
+
+/* Shortcuts actions */
+"The charge limit could not be applied." = "No se pudo aplicar el límite de carga.";
+"Charge limit set to %d%%." = "Límite de carga fijado en %d%%.";
+"A full charge needs the charger connected and macOS support for a temporary full charge." = "La carga completa necesita el cargador conectado y que macOS admita una carga completa temporal.";
+"Charging to 100% once. The previous limit returns afterwards." = "Cargando al 100 % una vez. Después vuelve el límite anterior.";

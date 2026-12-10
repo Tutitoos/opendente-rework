@@ -439,6 +439,45 @@ struct LocalActivityTests {
         #expect(recorder.eventRevision == 1)
     }
 
+    @Test func csvExportHasHeaderAndOneRowPerMinute() async throws {
+        let folder = temporaryActivityDirectory()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let date = Date(timeIntervalSince1970: 1_800_000_000)
+        let store = LocalActivityStore(directory: folder)
+        for offset in 0..<3 {
+            let minute = date.addingTimeInterval(Double(offset) * 60)
+            try await store.append(activityMinute(minute, values: [.charge: 80 + Double(offset)]), now: date.addingTimeInterval(180))
+        }
+        let destination = folder.appendingPathComponent("out.csv")
+        try await store.exportHistoryCSV(to: destination, now: date.addingTimeInterval(180))
+        let lines = try String(contentsOf: destination, encoding: .utf8).split(separator: "\n", omittingEmptySubsequences: false)
+        #expect(lines.first == "timestamp,onAC,limit,readingCount,charge,temperature,batteryPower,adapterPower,systemPower,cycles,appleHealth,openDenteHealth")
+        #expect(lines.count == 5 && lines.last == "")
+        let cells = lines[1].split(separator: ",", omittingEmptySubsequences: false)
+        #expect(cells.count == 12)
+        #expect(cells[4] == "80.0")
+        #expect(cells[5] == "")
+    }
+
+    @Test func csvExportOfAnEmptyStoreIsHeaderOnlyAndMatchesJSONCount() async throws {
+        let folder = temporaryActivityDirectory()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let store = LocalActivityStore(directory: folder)
+        let destination = folder.appendingPathComponent("empty.csv")
+        try await store.exportHistoryCSV(to: destination)
+        #expect(try String(contentsOf: destination, encoding: .utf8).split(separator: "\n").count == 1)
+        let date = Date(timeIntervalSince1970: 1_800_000_000)
+        for offset in 0..<2 { try await store.append(activityMinute(date.addingTimeInterval(Double(offset) * 60), values: [.charge: 70]), now: date.addingTimeInterval(120)) }
+        let csv = folder.appendingPathComponent("two.csv"), json = folder.appendingPathComponent("two.json")
+        try await store.exportHistoryCSV(to: csv, now: date.addingTimeInterval(120))
+        try await store.exportHistory(to: json, now: date.addingTimeInterval(120))
+        struct Export: Decodable { let minutes: [Row]; struct Row: Decodable { let timestamp: Date } }
+        let decoder = JSONDecoder(); decoder.dateDecodingStrategy = .iso8601
+        let jsonCount = try decoder.decode(Export.self, from: Data(contentsOf: json)).minutes.count
+        #expect(try String(contentsOf: csv, encoding: .utf8).split(separator: "\n").count - 1 == jsonCount)
+    }
+
     @Test func clearingHistoryPreservesEventLog() async throws {
         let folder = temporaryActivityDirectory()
         defer { try? FileManager.default.removeItem(at: folder) }
