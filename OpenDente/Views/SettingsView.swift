@@ -278,7 +278,9 @@ struct GeneralTab: View {
             }
 
             Section(L10n.tr("Privileged Helper")) {
-                HelperStatusPanel(monitor: helperMonitor)
+                if charging.isHelperInstalled || !charging.isUsingNativeChargeLimit {
+                    HelperStatusPanel(monitor: helperMonitor)
+                }
                 if !charging.isHelperInstalled {
                     helperActions
                     Text(L10n.tr("The helper daemon is required for SMC charging controls. The native macOS charge limit works without it."))

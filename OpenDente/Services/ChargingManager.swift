@@ -106,6 +106,12 @@ final class ChargingManager: ObservableObject {
 
     var canControlOptimizedCharging: Bool { optimizedChargingEnabled != nil && !isReleasingSMCForNative }
 
+    /// A native policy snapshot was read at least once, so the helper is not needed as a fallback.
+    var nativeControlConfirmed: Bool { nativeSupportConfirmed }
+
+    /// The app may still hold an SMC override that only the helper can release.
+    var ownsSMCGateForPolicy: Bool { ownsSMCChargingGate || ownsSMCDischargeGate || dischargeMayBeActive }
+
     var supportsSMCControls: Bool {
         isHelperInstalled && chargingAPI != .unknown && !isUsingNativeChargeLimit
     }

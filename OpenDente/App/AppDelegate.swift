@@ -314,9 +314,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let status = HelperInstaller.status
         NSLog("[OpenDente] Helper status: \(HelperInstaller.statusDescription) (raw: \(String(describing: status)))")
 
+        let action = HelperInstallPolicy.action(
+            status: status, usingNative: charging.isUsingNativeChargeLimit,
+            nativeConfirmed: charging.nativeControlConfirmed, ownsSMCGate: charging.ownsSMCGateForPolicy)
+        if action == .unregister {
+            NSLog("[OpenDente] Native charge limit confirmed; unregistering the unneeded helper")
+            HelperClient.shared.disconnect()
+            charging.isHelperInstalled = false
+            Task { @MainActor in
+                if await HelperInstaller.unregisterAndWait() {
+                    HelperStatusMonitor.shared.refresh()
+                } else {
+                    // Keep controlling through the still-registered helper.
+                    charging.connectToHelper()
+                }
+            }
+            return
+        }
+
         switch status {
         case .notRegistered:
-            guard !charging.isUsingNativeChargeLimit else {
+            guard action == .register else {
                 NSLog("[OpenDente] Native charge limit does not require helper registration")
                 charging.isHelperInstalled = false
                 return

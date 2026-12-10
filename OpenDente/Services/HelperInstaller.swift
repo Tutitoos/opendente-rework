@@ -4,6 +4,23 @@ import os.log
 
 private let log = Logger(subsystem: "com.opendente.app", category: "HelperInstaller")
 
+/// What launch-time helper handling should do. Pure so every combination is testable.
+enum HelperInstallPolicy {
+    enum Action: Equatable { case none, register, unregister }
+
+    /// - `usingNative`: the native macOS limit is the active backend.
+    /// - `nativeConfirmed`: a native policy snapshot was read successfully (not a transient failure).
+    /// - `ownsSMCGate`: the app may still hold an SMC inhibit/discharge override that the helper must release.
+    static func action(status: SMAppService.Status, usingNative: Bool,
+                       nativeConfirmed: Bool, ownsSMCGate: Bool) -> Action {
+        switch status {
+        case .notRegistered: return usingNative ? .none : .register
+        case .enabled: return usingNative && nativeConfirmed && !ownsSMCGate ? .unregister : .none
+        default: return .none
+        }
+    }
+}
+
 /// Manages registration of the privileged helper daemon via SMAppService.
 /// Uses the modern SMAppService.daemon() API (macOS 13+), no SMJobBless needed.
 @MainActor
@@ -54,6 +71,18 @@ enum HelperInstaller {
             log.info("Helper daemon unregistered")
         } catch {
             log.error("Failed to unregister helper daemon: \(error.localizedDescription, privacy: .public)")
+        }
+    }
+
+    /// Unregister and wait for macOS to finish; the daemon is stopped (SIGTERM, which resets charging).
+    static func unregisterAndWait() async -> Bool {
+        do {
+            try await service.unregister()
+            log.notice("Helper daemon unregistered (status now: \(String(describing: service.status), privacy: .public))")
+            return true
+        } catch {
+            log.error("Failed to unregister helper daemon: \(error.localizedDescription, privacy: .public)")
+            return false
         }
     }
 
