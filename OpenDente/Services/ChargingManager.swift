@@ -125,6 +125,9 @@ final class ChargingManager: ObservableObject {
     let settings: AppSettings
     private let helper: ChargingControl
     private let sleepSync: SleepSettingsSyncing?
+    private var limitScheduler: ChargeLimitScheduler?
+    /// True while a monthly or one-off full charge owns the limit; the scheduler then waits.
+    var scheduleBlocked: () -> Bool = { MonthlyFullChargeService.shared.isCharging }
     private let sleepAssertion: SleepAssertionControl
     private let controlTimeout: ChargingOperationTimeoutControl
     private let nativeChargeLimitControl: (any NativeChargeLimitControl)?
@@ -234,6 +237,19 @@ final class ChargingManager: ObservableObject {
         self.nativeChargeLimitControl = nativeChargeLimitControl
         self.smcChargingAPIDetector = smcChargingAPIDetector
         self.latestBatteryReadingValid = battery.batteryState.hasValidBatteryReading
+        limitScheduler = ChargeLimitScheduler(
+            settings: settings,
+            currentLimit: { [weak self] in self?.currentChargeLimit ?? 0 },
+            apply: { [weak self] in self?.setChargeLimit($0) ?? false },
+            canChange: { [weak self] in
+                guard let self else { return false }
+                return self.canControlChargeLimit && !self.isNativeChargeLimitTemporarilyOverridden && !self.scheduleBlocked()
+            })
+    }
+
+    /// The limit actually in force: macOS's effective limit when native, else the saved SMC limit.
+    var currentChargeLimit: Int {
+        isUsingNativeChargeLimit ? (effectiveNativeChargeLimit ?? settings.chargeLimit) : settings.chargeLimit
     }
 
     // MARK: - Lifecycle
@@ -812,6 +828,7 @@ final class ChargingManager: ObservableObject {
         // the next valid snapshot instead of applying invented percentage data.
         latestBatteryReadingValid = state.hasValidBatteryReading
         if nativeChargeLimitControl != nil { refreshNativeChargingPolicy() }
+        limitScheduler?.evaluate()
         if usesNativePolicy {
             guard state.hasValidBatteryReading else { return }
             evaluateNativeBatteryState(state)

@@ -478,6 +478,23 @@ struct NativeChargingManagerTests {
         #expect(last?.led == 0xFF)
     }
 
+    @Test func scheduledLimitIsAppliedThroughTheNativeSetterOnThePollPath() {
+        let fixture = NativeManagerFixture(nativeLimit: 80)
+        defer { fixture.cleanUp() }
+        fixture.manager.start()
+        fixture.manager.scheduleBlocked = { false }
+        // Two overlapping always-on rules (one wraps midnight), so the test does not depend on the clock.
+        let allDays: Set<Int> = [1, 2, 3, 4, 5, 6, 7]
+        fixture.settings.chargeLimitSchedule = ChargeLimitSchedule(rules: [
+            ChargeLimitRule(weekdays: allDays, startMinute: 0, endMinute: 1439, limit: 90),
+            ChargeLimitRule(weekdays: allDays, startMinute: 1200, endMinute: 60, limit: 90)])
+        fixture.manager.evaluateState(makeBatteryState(percentage: 70))
+        #expect(fixture.native.writes == [90])
+        #expect(fixture.settings.chargeLimitScheduleState == ChargeLimitScheduleState(restoreLimit: 80, appliedLimit: 90))
+        fixture.manager.evaluateState(makeBatteryState(percentage: 70))
+        #expect(fixture.native.writes == [90])
+    }
+
     @Test func userRefreshRetriesAFailedSMCReleaseButPollingDoesNot() {
         let fixture = NativeManagerFixture()
         defer { fixture.cleanUp() }

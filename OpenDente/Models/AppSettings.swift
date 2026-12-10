@@ -34,6 +34,33 @@ final class AppSettings: ObservableObject {
         }
     }
 
+    // MARK: - Scheduled Limit
+
+    /// Malformed or unknown JSON reads as an empty schedule and never touches other settings.
+    var chargeLimitSchedule: ChargeLimitSchedule {
+        get {
+            defaults.data(forKey: "chargeLimitSchedule")
+                .flatMap { try? JSONDecoder().decode(ChargeLimitSchedule.self, from: $0) } ?? ChargeLimitSchedule()
+        }
+        set {
+            guard let data = try? JSONEncoder().encode(newValue) else { return }
+            objectWillChange.send()
+            defaults.set(data, forKey: "chargeLimitSchedule")
+        }
+    }
+
+    /// Set only while a scheduled window has changed the limit; see `ChargeLimitScheduler`.
+    var chargeLimitScheduleState: ChargeLimitScheduleState? {
+        get {
+            defaults.data(forKey: "chargeLimitScheduleState")
+                .flatMap { try? JSONDecoder().decode(ChargeLimitScheduleState.self, from: $0) }
+        }
+        set {
+            if let newValue, let data = try? JSONEncoder().encode(newValue) { defaults.set(data, forKey: "chargeLimitScheduleState") }
+            else { defaults.removeObject(forKey: "chargeLimitScheduleState") }
+        }
+    }
+
     // MARK: - Sailing Mode
 
     var sailingModeEnabled: Bool {

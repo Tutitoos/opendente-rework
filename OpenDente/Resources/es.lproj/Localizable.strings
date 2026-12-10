@@ -490,3 +490,9 @@
 "Charge limit set to %d%%." = "Límite de carga fijado en %d%%.";
 "A full charge needs the charger connected and macOS support for a temporary full charge." = "La carga completa necesita el cargador conectado y que macOS admita una carga completa temporal.";
 "Charging to 100% once. The previous limit returns afterwards." = "Cargando al 100 % una vez. Después vuelve el límite anterior.";
+
+/* Scheduled limit */
+"Scheduled Limit" = "Límite programado";
+"Add Rule" = "Añadir regla";
+"Delete Rule" = "Eliminar regla";
+"During a window the limit changes to the chosen value and returns to your usual limit afterwards. Changing the limit yourself during a window cancels the rule until the window ends." = "Durante una franja el límite cambia al valor elegido y después vuelve a tu límite habitual. Si cambias el límite tú durante una franja, la regla se cancela hasta que termine.";

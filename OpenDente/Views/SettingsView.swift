@@ -460,6 +460,7 @@ struct ChargingTab: View {
 
             optimizedChargingSection
             monthlyChargingSection
+            scheduledLimitSection
 
             if charging.isUsingNativeChargeLimit {
                 Section {
@@ -582,6 +583,41 @@ struct ChargingTab: View {
                 monthly.refreshAvailability()
             }
         }
+    }
+
+    private var scheduleLimitChoices: [Int] {
+        if charging.isUsingNativeChargeLimit {
+            return charging.availableNativeChargeLimits.isEmpty ? [80, 85, 90, 95, 100] : charging.availableNativeChargeLimits
+        }
+        return Array(stride(from: 20, through: 100, by: 5))
+    }
+
+    private func updateRules(_ change: (inout [ChargeLimitRule]) -> Void) {
+        var schedule = settings.chargeLimitSchedule
+        change(&schedule.rules)
+        settings.chargeLimitSchedule = schedule
+    }
+
+    private var scheduledLimitSection: some View {
+        Section {
+            ForEach(settings.chargeLimitSchedule.rules) { rule in
+                ChargeLimitRuleRow(
+                    rule: rule, limits: scheduleLimitChoices, locale: language.locale,
+                    onChange: { changed in updateRules { rules in
+                        if let index = rules.firstIndex(where: { $0.id == changed.id }) { rules[index] = changed }
+                    } },
+                    onDelete: { updateRules { $0.removeAll { $0.id == rule.id } } })
+            }
+            Button(L10n.tr("Add Rule")) {
+                updateRules { $0.append(ChargeLimitRule(weekdays: [2, 3, 4, 5, 6], startMinute: 9 * 60,
+                                                        endMinute: 17 * 60, limit: charging.currentChargeLimit)) }
+            }
+        } header: {
+            Text(L10n.tr("Scheduled Limit"))
+        } footer: {
+            Text(L10n.tr("During a window the limit changes to the chosen value and returns to your usual limit afterwards. Changing the limit yourself during a window cancels the rule until the window ends."))
+        }
+        .disabled(!canControlCharging)
     }
 
     private var monthlyChargingSection: some View {
@@ -1018,5 +1054,79 @@ struct BatteryInfoTab: View {
                 .foregroundStyle(warn ? .orange : .primary)
                 .textSelection(.enabled)
         }
+    }
+}
+
+// MARK: - Scheduled limit rule
+
+private struct ChargeLimitRuleRow: View {
+    let rule: ChargeLimitRule
+    let limits: [Int]
+    let locale: Locale
+    let onChange: (ChargeLimitRule) -> Void
+    let onDelete: () -> Void
+
+    private var calendar: Calendar {
+        var calendar = Calendar.current
+        calendar.locale = locale
+        return calendar
+    }
+
+    /// Weekday numbers in the locale's week order, so the row starts on the user's first day.
+    private var orderedWeekdays: [Int] {
+        let first = calendar.firstWeekday
+        return (0..<7).map { (first - 1 + $0) % 7 + 1 }
+    }
+
+    private func timeBinding(_ keyPath: WritableKeyPath<ChargeLimitRule, Int>) -> Binding<Date> {
+        Binding(
+            get: {
+                let minute = rule[keyPath: keyPath]
+                return calendar.date(bySettingHour: minute / 60, minute: minute % 60, second: 0, of: Date()) ?? Date()
+            },
+            set: { date in
+                var changed = rule
+                let parts = calendar.dateComponents([.hour, .minute], from: date)
+                changed[keyPath: keyPath] = (parts.hour ?? 0) * 60 + (parts.minute ?? 0)
+                onChange(changed)
+            })
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 4) {
+                ForEach(orderedWeekdays, id: \.self) { weekday in
+                    Toggle(calendar.veryShortStandaloneWeekdaySymbols[weekday - 1], isOn: Binding(
+                        get: { rule.weekdays.contains(weekday) },
+                        set: { isOn in
+                            var changed = rule
+                            if isOn { changed.weekdays.insert(weekday) } else { changed.weekdays.remove(weekday) }
+                            onChange(changed)
+                        }))
+                    .toggleStyle(.button)
+                    .controlSize(.small)
+                }
+                Spacer()
+                Button(role: .destructive, action: onDelete) { Image(systemName: "trash") }
+                    .buttonStyle(.borderless)
+                    .accessibilityLabel(L10n.tr("Delete Rule"))
+            }
+            HStack {
+                DatePicker("", selection: timeBinding(\.startMinute), displayedComponents: .hourAndMinute).labelsHidden()
+                Text("–")
+                DatePicker("", selection: timeBinding(\.endMinute), displayedComponents: .hourAndMinute).labelsHidden()
+                Spacer()
+                Picker("", selection: Binding(get: { rule.limit }, set: { value in
+                    var changed = rule
+                    changed.limit = value
+                    onChange(changed)
+                })) {
+                    ForEach(limits, id: \.self) { Text("\($0)%").tag($0) }
+                }
+                .labelsHidden()
+                .frame(width: 80)
+            }
+        }
+        .padding(.vertical, 2)
     }
 }

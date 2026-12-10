@@ -490,3 +490,9 @@
 "Charge limit set to %d%%." = "Charge limit set to %d%%.";
 "A full charge needs the charger connected and macOS support for a temporary full charge." = "A full charge needs the charger connected and macOS support for a temporary full charge.";
 "Charging to 100% once. The previous limit returns afterwards." = "Charging to 100% once. The previous limit returns afterwards.";
+
+/* Scheduled limit */
+"Scheduled Limit" = "Scheduled Limit";
+"Add Rule" = "Add Rule";
+"Delete Rule" = "Delete Rule";
+"During a window the limit changes to the chosen value and returns to your usual limit afterwards. Changing the limit yourself during a window cancels the rule until the window ends." = "During a window the limit changes to the chosen value and returns to your usual limit afterwards. Changing the limit yourself during a window cancels the rule until the window ends.";

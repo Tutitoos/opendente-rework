@@ -135,7 +135,7 @@
 - Test: `OpenDenteTests/LocalActivityTests.swift`, `OpenDenteTests/OpenDenteIntentsTests.swift` (new)
 
 **Interfaces:**
-- Produces: `LocalActivityStore.exportHistoryCSV(to destination: URL, now: Date = Date()) throws`; header row is the `BatteryHistoryMinute` field names in declaration order (see `OpenDente/Models/LocalActivity.swift`), one row per minute, UTC ISO-8601 timestamps, same atomic temp-file-then-rename pattern as `exportHistory`.
+- Produces: `LocalActivityStore.exportHistoryCSV(to destination: URL, now: Date = Date()) throws`; header row is `timestamp,onAC,limit,readingCount` plus one column per `HistoryMetric` (the minute's average; `BatteryHistoryMinute` stores metrics in dictionaries), one row per minute, UTC ISO-8601 timestamps, same atomic temp-file-then-rename pattern as `exportHistory`.
 - Produces: App Intents `SetChargeLimitIntent(limit: Int)` and `ChargeToFullNowIntent`, both thin wrappers over `ChargingManager.setChargeLimit(_:)` and `MonthlyFullChargeService.startNow(_:)`; each returns a dialog with the failure text when the call returns false.
 
 - [ ] **Step 1:** Failing tests: `csvExportHasHeaderAndOneRowPerMinute` (3 minutes → 4 lines; first line equals the header); `csvExportOfEmptyStoreIsHeaderOnly`; `csvExportMatchesJSONMinuteCount` (same store, both exports, equal counts).
@@ -154,7 +154,7 @@
 - Test: `OpenDenteTests/ChargeLimitScheduleTests.swift` (new)
 
 **Interfaces:**
-- Produces: `struct ChargeLimitSchedule: Codable, Equatable { var rules: [Rule] }`, `struct Rule: Codable, Equatable { var weekdays: Set<Int>; var start: DateComponents; var end: DateComponents; var limit: Int }`, and `func limit(at date: Date, calendar: Calendar) -> Int?` (nil = no rule matches, keep the habitual limit).
+- Produces: `struct ChargeLimitSchedule: Codable, Equatable { var rules: [Rule] }`, `ChargeLimitRule { weekdays: Set<Int>; startMinute: Int; endMinute: Int; limit: Int }` (wall-clock minutes of day; DST-safe), and `func limit(at date: Date, calendar: Calendar) -> Int?` (nil = no rule matches, keep the habitual limit).
 
 - [ ] **Step 1:** Failing tests: rule spanning midnight (22:00-06:00) matches 23:30 and 05:00, not 07:00; weekday filter; overlapping rules resolve to the higher limit; DST day (`America/New_York`, 2026-03-08) still returns the rule limit at 03:30.
 - [ ] **Step 2:** Implement `limit(at:calendar:)`; persist under `AppSettings` key `chargeLimitSchedule`; unknown or malformed JSON decodes to an empty schedule (never resets other settings).
