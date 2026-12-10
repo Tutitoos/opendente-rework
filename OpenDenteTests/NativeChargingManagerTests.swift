@@ -454,6 +454,30 @@ struct NativeChargingManagerTests {
         #expect(manager.canControlChargeLimit)
     }
 
+    @Test func nativeHandoffClearsHelperSleepPolicy() {
+        let fixture = NativeManagerFixture()
+        defer { fixture.cleanUp() }
+        disableNativeFixtureLegacyExtras(fixture.settings)
+        fixture.settings.stopChargingWhenSleeping = true
+        let sync = SleepSyncRecorder()
+        fixture.native.readError = NativeChargeLimitError.unavailable
+        let manager = ChargingManager(settings: fixture.settings, helper: fixture.helper, battery: fixture.battery,
+                                      sleepAssertion: fixture.sleep, nativeChargeLimitControl: fixture.native,
+                                      sleepSync: sync)
+        manager.chargingAPI = .legacy
+        manager.isHelperInstalled = true
+        manager.helperVersion = "1.4.0"
+        manager.evaluateState(makeBatteryState(percentage: 80))
+        #expect(!manager.isUsingNativeChargeLimit)
+
+        fixture.native.readError = nil
+        manager.refreshNativeChargeLimit()
+        #expect(manager.isUsingNativeChargeLimit)
+        let last = sync.calls.last
+        #expect(last?.stop == false)
+        #expect(last?.led == 0xFF)
+    }
+
     @Test func userRefreshRetriesAFailedSMCReleaseButPollingDoesNot() {
         let fixture = NativeManagerFixture()
         defer { fixture.cleanUp() }
@@ -822,5 +846,12 @@ private final class NativeHandoffTimeout: ChargingOperationTimeoutControl {
         let callback = action
         action = nil
         callback?()
+    }
+}
+
+private final class SleepSyncRecorder: SleepSettingsSyncing {
+    private(set) var calls: [(stop: Bool, led: UInt8)] = []
+    func syncSleepSettings(stopChargingWhenSleeping: Bool, sleepLEDColor: UInt8) {
+        calls.append((stopChargingWhenSleeping, sleepLEDColor))
     }
 }

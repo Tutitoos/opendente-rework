@@ -74,7 +74,12 @@ private final class HelperReply<Value: Sendable>: @unchecked Sendable {
 }
 
 /// Connection state is protected by the lock; timers and callbacks to the manager run on main.
-final class HelperClient: @unchecked Sendable {
+/// The helper's sleep-policy channel, separated so manager tests can observe what is synced.
+protocol SleepSettingsSyncing: AnyObject {
+    func syncSleepSettings(stopChargingWhenSleeping: Bool, sleepLEDColor: UInt8)
+}
+
+final class HelperClient: @unchecked Sendable, SleepSettingsSyncing {
     static let shared = HelperClient()
     private let lock = NSLock()
     private let connectionFactory: @Sendable () -> any HelperClientConnection

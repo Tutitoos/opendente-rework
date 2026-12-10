@@ -124,6 +124,7 @@ final class ChargingManager: ObservableObject {
     private let battery: BatteryService
     let settings: AppSettings
     private let helper: ChargingControl
+    private let sleepSync: SleepSettingsSyncing?
     private let sleepAssertion: SleepAssertionControl
     private let controlTimeout: ChargingOperationTimeoutControl
     private let nativeChargeLimitControl: (any NativeChargeLimitControl)?
@@ -222,9 +223,11 @@ final class ChargingManager: ObservableObject {
          sleepAssertion: SleepAssertionControl? = nil,
          controlTimeout: ChargingOperationTimeoutControl? = nil,
          nativeChargeLimitControl: (any NativeChargeLimitControl)? = nil,
-         smcChargingAPIDetector: (() -> SMCChargingAPI)? = nil) {
+         smcChargingAPIDetector: (() -> SMCChargingAPI)? = nil,
+         sleepSync: SleepSettingsSyncing? = nil) {
         self.settings = settings
         self.helper = helper
+        self.sleepSync = sleepSync ?? (helper as? SleepSettingsSyncing)
         self.battery = battery
         self.sleepAssertion = sleepAssertion ?? SleepAssertionManager()
         self.controlTimeout = controlTimeout ?? ChargingOperationTimeout()
@@ -346,7 +349,7 @@ final class ChargingManager: ObservableObject {
     /// Sync the stopChargingWhenSleeping setting to the helper (version-gated).
     /// Also computes the LED color the helper should use when inhibiting on sleep.
     private func syncSleepSettingsWithHelper() {
-        guard let client = helper as? HelperClient,
+        guard let client = sleepSync,
               let version = helperVersion,
               version.isVersionAtLeast(HelperConstants.minVersionSleepSync) else {
             return
