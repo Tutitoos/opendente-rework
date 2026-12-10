@@ -33,7 +33,7 @@ struct SystemHelperRegistering: HelperRegistering {
     private var service: SMAppService { SMAppService.daemon(plistName: HelperConstants.launchdPlistName) }
     var status: SMAppService.Status { service.status }
     func register() throws { try service.register() }
-    func unregister() async throws { try await service.unregister() }
+    func unregister() async throws { try await SMAppService.daemon(plistName: HelperConstants.launchdPlistName).unregister() }
 }
 
 enum HelperRestartResult: Equatable {
@@ -104,7 +104,7 @@ enum HelperInstaller {
     /// Unregister and wait for macOS to finish; the daemon is stopped (SIGTERM, which resets charging).
     static func unregisterAndWait() async -> Bool {
         do {
-            try await service.unregister()
+            try await SMAppService.daemon(plistName: HelperConstants.launchdPlistName).unregister()
             log.notice("Helper daemon unregistered (status now: \(String(describing: service.status), privacy: .public))")
             return true
         } catch {
