@@ -124,6 +124,20 @@ struct HelperStatusMonitorTests {
         }
     }
 
+    @Test func unregisteredHelperSilenceIsNotWarnedButRegisteredSilenceIs() async {
+        for (state, expected) in [(HelperRegistrationState.enabled, 1), (.notRegistered, 0)] {
+            let monitor = HelperStatusMonitor(bundledMetadata: metadata, registration: { state },
+                versionProbe: { $0("") }, recoverConnection: {})
+            var warnings = 0
+            let observer = monitor.events.sink { if $0.code == "helper.unavailable" { warnings += 1 } }
+            monitor.refresh()
+            await helperStatusDrain()
+            #expect(warnings == expected)
+            observer.cancel()
+            monitor.stop()
+        }
+    }
+
     @Test func startDefersFirstProbeUntilAfterLaunchWiring() async {
         let probe = HelperVersionProbeBox()
         let monitor = HelperStatusMonitor(bundledMetadata: metadata, registration: { .enabled },

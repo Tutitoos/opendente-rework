@@ -270,7 +270,11 @@ final class HelperStatusMonitor: ObservableObject {
                 snapshot.compatibility = .needsUpdate
             } else { snapshot.compatibility = .incompatible }
         } else { snapshot.compatibility = .unknown }
-        if old.connection != snapshot.connection || old.activeVersion != version || old.failureCode != failure {
+        // An unregistered helper is expected not to answer (native-limit Macs); the registration
+        // event already says so, so a "not responding" warning would only be noise.
+        let expectedSilence = version == nil && snapshot.registration == .notRegistered
+        if !expectedSilence,
+           old.connection != snapshot.connection || old.activeVersion != version || old.failureCode != failure {
             events.send(.init(category: .helper, severity: version == nil ? .warning : .info,
                               code: version == nil ? "helper.unavailable" : old.connection == .notResponding ? "helper.reconnected" : "helper.responding",
                               values: ["version": version ?? "", "reason": failure ?? "", "compatibility": snapshot.compatibility.rawValue]))
