@@ -477,3 +477,7 @@
 "Approve OpenDente in System Settings > Login Items to finish restarting the helper." = "Aprueba OpenDente en Ajustes del Sistema > Ítems de inicio para terminar de reiniciar el helper.";
 "Could not unregister the helper: %@" = "No se pudo desregistrar el helper: %@";
 "Could not register the helper: %@" = "No se pudo registrar el helper: %@";
+
+/* One-off full charge */
+"Charge to 100% Once" = "Cargar al 100 % una vez";
+"Cancel Full Charge" = "Cancelar carga completa";

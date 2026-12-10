@@ -16,6 +16,54 @@ struct MonthlyFullChargeServiceTests {
         #expect(f.control.begins == 0)
     }
 
+    @Test func startNowBeginsOneCycleAndLeavesTheMonthlyScheduleAlone() {
+        let f = MonthlyFixture()
+        defer { f.cleanUp() }
+        f.service.refreshAvailability()
+        let plugged = makeBatteryState(percentage: 80, isCharging: true)
+        #expect(f.service.startNow(plugged))
+        #expect(f.control.begins == 1)
+        #expect(f.service.status == .charging)
+        #expect(f.settings.monthlyFullChargeCycle != nil)
+        #expect(!f.service.enabled)
+        #expect(f.service.nextChargeDate == nil)
+        #expect(!f.service.startNow(plugged))
+        #expect(f.control.begins == 1)
+    }
+
+    @Test func startNowRefusesOnBatteryAndWhenFullChargeIsUnavailable() {
+        let f = MonthlyFixture()
+        defer { f.cleanUp() }
+        #expect(!f.service.startNow(makeBatteryState(percentage: 80, isPluggedIn: false)))
+        f.control.available = false
+        #expect(!f.service.startNow(makeBatteryState(percentage: 80, isCharging: true)))
+        #expect(f.control.begins == 0)
+        #expect(f.settings.monthlyFullChargeCycle == nil)
+    }
+
+    @Test func unplugCancelsAStartNowCycleAndRestoresThePreviousPolicy() {
+        let f = MonthlyFixture()
+        defer { f.cleanUp() }
+        #expect(f.service.startNow(makeBatteryState(percentage: 80, isCharging: true)))
+        f.service.evaluate(makeBatteryState(percentage: 80, isPluggedIn: false))
+        #expect(f.service.status == .cancelled)
+        #expect(f.settings.monthlyFullChargeCycle == nil)
+        #expect(f.control.policy == monthlyPolicy(80))
+        #expect(f.control.restores.count == 1)
+        #expect(f.service.nextChargeDate == nil)
+    }
+
+    @Test func startNowCompletesAtObserved100WithoutSchedulingAMonthlyCharge() {
+        let f = MonthlyFixture()
+        defer { f.cleanUp() }
+        #expect(f.service.startNow(makeBatteryState(percentage: 80, isCharging: true)))
+        f.service.evaluate(makeBatteryState(percentage: 100))
+        #expect(f.service.status == .completed)
+        #expect(f.control.policy == monthlyPolicy(80))
+        #expect(f.service.nextChargeDate == nil)
+        #expect(f.service.lastFullChargeDate == f.clock.date)
+    }
+
     @Test func overdueRequestWaitsForPowerAndRunsOnce() {
         let f = MonthlyFixture()
         defer { f.cleanUp() }

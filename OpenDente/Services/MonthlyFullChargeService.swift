@@ -297,6 +297,23 @@ final class MonthlyFullChargeService: ObservableObject {
         beginCycle()
     }
 
+    /// One-off full charge ("travel mode"): reuses the monthly cycle but leaves the monthly
+    /// schedule and its enabled flag alone. Returns true only when a cycle actually began.
+    @discardableResult
+    func startNow(_ state: BatteryState) -> Bool {
+        guard !isCharging, !processing, state.hasValidBatteryReading, state.isPluggedIn,
+              loadJournal(), policyReady() else { return false }
+        refreshAvailability()
+        guard canStart else { return false }
+        beginCycle()
+        guard settings.monthlyFullChargeCycle != nil else {
+            // beginCycle reports a pending system override as .scheduled; that is wrong when monthly is off.
+            if !enabled, status == .scheduled { status = .disabled }
+            return false
+        }
+        return true
+    }
+
     func refreshAvailability() {
         guard journalError == nil else { availability = .unknown; return }
         do {

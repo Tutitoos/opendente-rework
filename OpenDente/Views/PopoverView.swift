@@ -6,6 +6,7 @@ struct PopoverView: View {
     @ObservedObject var battery = BatteryService.shared
     @ObservedObject var charging = ChargingManager.shared
     @ObservedObject var settings = AppSettings.shared
+    @ObservedObject private var monthly = MonthlyFullChargeService.shared
     let onOpenSettings: () -> Void
 
     private var canControlCharging: Bool {
@@ -179,17 +180,21 @@ struct PopoverView: View {
                 .tint(.red)
                 .help(L10n.tr("Stop Discharge"))
             } else {
-                Button(action: { charging.startTopUp() }) {
-                    Image(systemName: "arrow.up.to.line.circle")
-                        .font(.system(size: 14))
+                if charging.isUsingNativeChargeLimit {
+                    nativeFullChargeButton
+                } else {
+                    Button(action: { charging.startTopUp() }) {
+                        Image(systemName: "arrow.up.to.line.circle")
+                            .font(.system(size: 14))
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .disabled(charging.isThermalHoldActive || !battery.batteryState.hasValidBatteryReading || !battery.batteryState.isPluggedIn || !charging.supportsSMCControls)
+                    .accessibilityLabel(L10n.tr("Top Up to 100%"))
+                    .help(L10n.tr(Self.topUpHelpKey(native: false,
+                                                   thermalHold: charging.isThermalHoldActive,
+                                                   temperature: battery.batteryState.temperature)))
                 }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-                .disabled(charging.isThermalHoldActive || !battery.batteryState.hasValidBatteryReading || !battery.batteryState.isPluggedIn || !charging.supportsSMCControls)
-                .accessibilityLabel(L10n.tr("Top Up to 100%"))
-                .help(L10n.tr(Self.topUpHelpKey(native: charging.isUsingNativeChargeLimit,
-                                               thermalHold: charging.isThermalHoldActive,
-                                               temperature: battery.batteryState.temperature)))
 
                 Button(action: { charging.startDischarge() }) {
                     Image(systemName: "arrow.down.circle")
@@ -208,6 +213,30 @@ struct PopoverView: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel(L10n.tr("Open Settings"))
+        }
+    }
+
+    /// With the native limit, one tap runs macOS's temporary full charge once and restores the limit after.
+    @ViewBuilder
+    private var nativeFullChargeButton: some View {
+        if monthly.isCharging {
+            Button(action: { monthly.cancel() }) {
+                Image(systemName: "xmark.circle").font(.system(size: 14))
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+            .tint(.red)
+            .accessibilityLabel(L10n.tr("Cancel Full Charge"))
+            .help(L10n.tr("Cancel Full Charge"))
+        } else {
+            Button(action: { monthly.startNow(battery.batteryState) }) {
+                Image(systemName: "arrow.up.to.line.circle").font(.system(size: 14))
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+            .disabled(!monthly.canStart || !battery.batteryState.hasValidBatteryReading || !battery.batteryState.isPluggedIn)
+            .accessibilityLabel(L10n.tr("Charge to 100% Once"))
+            .help(L10n.tr("Charge to 100% Once"))
         }
     }
 
