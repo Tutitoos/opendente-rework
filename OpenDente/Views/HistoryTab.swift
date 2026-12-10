@@ -47,6 +47,25 @@ private enum HistoryRange: Int, CaseIterable, Identifiable {
     }
 }
 
+/// Reloading a 30-day window re-reads and re-decodes about 43 000 minutes (~0.75 s measured),
+/// and every appended minute bumps the revision. A minute is invisible on a long range, so
+/// revision-only changes reload at most this often; any user selection change reloads at once.
+enum HistoryRefreshPolicy {
+    static func minimumInterval(rangeDays: Int) -> TimeInterval {
+        switch rangeDays {
+        case ...1: 0
+        case ...7: 120
+        default: 300
+        }
+    }
+
+    static func shouldReload(rangeDays: Int, selectionChanged: Bool, lastReload: Date?, now: Date) -> Bool {
+        guard !selectionChanged, let lastReload else { return true }
+        let elapsed = now.timeIntervalSince(lastReload)
+        return elapsed < 0 || elapsed >= minimumInterval(rangeDays: rangeDays)
+    }
+}
+
 private struct HistoryRequest: Equatable {
     let range: HistoryRange
     let metric: HistoryMetric
@@ -79,6 +98,8 @@ struct HistoryTab: View {
     @State private var error: String?
     @State private var showClearConfirmation = false
     @State private var refresh: UInt = 0
+    @State private var lastReloadSelection: HistoryRequest?
+    @State private var lastReloadAt: Date?
 
     var body: some View {
         ScrollView {
@@ -116,6 +137,12 @@ struct HistoryTab: View {
             }.padding(20)
         }
         .task(id: HistoryRequest(range: range, metric: metric, revision: recorder.historyRevision, refresh: refresh)) {
+            let selection = HistoryRequest(range: range, metric: metric, revision: 0, refresh: refresh)
+            let now = Date()
+            guard HistoryRefreshPolicy.shouldReload(rangeDays: range.rawValue, selectionChanged: selection != lastReloadSelection,
+                                                    lastReload: lastReloadAt, now: now) else { return }
+            lastReloadSelection = selection
+            lastReloadAt = now
             await reload()
         }
         .task(id: HistoryRequest(range: range, metric: .charge, revision: recorder.eventRevision, refresh: refresh)) {
@@ -133,10 +160,12 @@ struct HistoryTab: View {
             } catch { if !Task.isCancelled { eventError = error.localizedDescription } }
         }
         .onChange(of: range) { _, _ in pinnedEvent = nil; selection = nil }
+        // Retention changes prune stored minutes; show that immediately, not on the throttled schedule.
+        .onChange(of: preferences.minuteRetentionDays) { _, _ in refresh &+= 1 }
         .confirmationDialog(L10n.tr("Clear all local history and daily capacity summaries?"), isPresented: $showClearConfirmation) {
             Button(L10n.tr("Clear History"), role: .destructive) {
                 Task {
-                    do { try await recorder.clearHistory() }
+                    do { try await recorder.clearHistory(); refresh &+= 1 }
                     catch { self.error = error.localizedDescription }
                 }
             }
