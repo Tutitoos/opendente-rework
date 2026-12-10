@@ -429,6 +429,16 @@ struct LocalActivityTests {
         #expect(recorder.eventRevision == 1 && recorder.historyRevision == 1)
     }
 
+    @MainActor @Test func deduplicatedEventDoesNotBumpEventRevision() async throws {
+        let folder = temporaryActivityDirectory()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let recorder = LocalActivityRecorder(store: LocalActivityStore(directory: folder))
+        recorder.record(.init(category: .application, code: "sample"))
+        recorder.record(.init(category: .application, code: "sample"))
+        await recorder.flush()
+        #expect(recorder.eventRevision == 1)
+    }
+
     @Test func clearingHistoryPreservesEventLog() async throws {
         let folder = temporaryActivityDirectory()
         defer { try? FileManager.default.removeItem(at: folder) }

@@ -508,7 +508,7 @@ struct PopoverView: View {
     }
 
     private func localizedDetailLabel(_ label: String) -> String {
-        if label.hasPrefix("Time to "), let limit = displayedLimit {
+        if label.hasPrefix("Time to "), label != "Time to Full", let limit = displayedLimit {
             return L10n.format("Time to %d%%", limit)
         }
         return L10n.tr(label)

@@ -184,12 +184,14 @@ final class AppSettings: ObservableObject {
     /// Ordered list of enabled detail items in the popover
     var popoverDetailItems: [PopoverDetailItem] {
         get {
+            // Decode raw names so one unknown value (e.g. from a newer build) keeps the rest.
             guard let data = defaults.data(forKey: "popoverDetailItems"),
-                  let items = try? JSONDecoder().decode([PopoverDetailItem].self, from: data)
+                  let names = try? JSONDecoder().decode([String].self, from: data)
             else {
                 return PopoverDetailItem.defaultItems
             }
-            return items
+            let items = names.compactMap(PopoverDetailItem.init(rawValue:))
+            return items.isEmpty && !names.isEmpty ? PopoverDetailItem.defaultItems : items
         }
         set {
             if let data = try? JSONEncoder().encode(newValue) {

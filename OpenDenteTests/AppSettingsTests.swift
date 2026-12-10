@@ -18,6 +18,12 @@ final class AppSettingsTests: XCTestCase {
         settings = nil
     }
 
+    func testPopoverDetailItems_unknownValueKeepsTheRest() throws {
+        let stored = try JSONEncoder().encode(["cycleCount", "futureItem", "temperature"])
+        settings.defaults.set(stored, forKey: "popoverDetailItems")
+        XCTAssertEqual(settings.popoverDetailItems, [.cycleCount, .temperature])
+    }
+
     // MARK: - Charge Limit Validation
 
     func testChargeLimit_defaultIs80() {

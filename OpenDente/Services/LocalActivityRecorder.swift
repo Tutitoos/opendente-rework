@@ -62,7 +62,7 @@ final class LocalActivityRecorder: ObservableObject {
         lastLimit = nil
         accumulator = MinuteHistoryAccumulator()
         let retention = preferences.retention
-        enqueue(affectsEvents: true) { try await $0.setRetention(retention) }
+        enqueue(affectsEvents: true) { try await $0.setRetention(retention); return true }
         record(.init(at: now(), category: .application, code: "application.started"), deduplicateFor: 0)
         battery.$batteryState.sink { [weak self] in self?.observe($0) }.store(in: &cancellables)
         charging.$mode.removeDuplicates().sink { [weak self] mode in
@@ -78,6 +78,7 @@ final class LocalActivityRecorder: ObservableObject {
                 self?.enqueue(affectsHistory: retention.minuteDays != previousRetention.minuteDays,
                               affectsEvents: retention.eventDays != previousRetention.eventDays) {
                     try await $0.setRetention(retention)
+                    return true
                 }
                 previousRetention = retention
             }.store(in: &cancellables)
@@ -148,7 +149,7 @@ final class LocalActivityRecorder: ObservableObject {
         lastAC = reading.onAC
         lastLimit = limit
         if let minute = accumulator.add(reading) {
-            enqueue { try await $0.append(minute) }
+            enqueue { try await $0.append(minute); return true }
         }
         let key = "\(state.hasValidBatteryReading)-\(state.isPluggedIn)-\(state.isCharging)-\(state.notChargingReason ?? 0)-\(state.chargerInhibitReason ?? 0)"
         guard key != lastBatteryStateKey else { return }
@@ -162,21 +163,23 @@ final class LocalActivityRecorder: ObservableObject {
     }
 
     private func flushMinute() {
-        if let minute = accumulator.flush() { enqueue { try await $0.append(minute) } }
+        if let minute = accumulator.flush() { enqueue { try await $0.append(minute); return true } }
     }
 
     func record(_ event: LocalActivityEvent, deduplicateFor seconds: TimeInterval = 30) {
-        enqueue(affectsHistory: false, affectsEvents: true) { _ = try await $0.append(event, deduplicateFor: seconds) }
+        enqueue(affectsHistory: false, affectsEvents: true) { try await $0.append(event, deduplicateFor: seconds) }
     }
 
-    private func enqueue(affectsHistory: Bool = true, affectsEvents: Bool = false, _ operation: @escaping @Sendable (LocalActivityStore) async throws -> Void) {
+    private func enqueue(affectsHistory: Bool = true, affectsEvents: Bool = false, _ operation: @escaping @Sendable (LocalActivityStore) async throws -> Bool) {
         let previous = persistence
         let store = store
         persistence = Task { [weak self] in
             await previous?.value
             do {
-                try await operation(store)
+                // A deduplicated event wrote nothing, so viewers have nothing to reload.
+                let changed = try await operation(store)
                 self?.storageError = nil
+                guard changed else { return }
                 if affectsHistory { self?.historyRevision &+= 1 }
                 if affectsEvents { self?.eventRevision &+= 1 }
             } catch {
