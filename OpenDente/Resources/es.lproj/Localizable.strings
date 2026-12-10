@@ -469,3 +469,11 @@
 "12 months" = "12 meses";
 "percentage points" = "puntos porcentuales";
 "Durations and Wh use consecutive readings with recorded context. Older readings and gaps can reduce coverage." = "Los tiempos y los Wh se calculan entre lecturas consecutivas. Los registros antiguos y los huecos pueden reducir la cobertura.";
+
+/* Helper restart */
+"Restart Helper" = "Reiniciar helper";
+"Helper restarted." = "Helper reiniciado.";
+"Could not reset charging before restarting. The helper was left running." = "No se pudo restaurar la carga antes de reiniciar. El helper sigue en marcha.";
+"Approve OpenDente in System Settings > Login Items to finish restarting the helper." = "Aprueba OpenDente en Ajustes del Sistema > Ítems de inicio para terminar de reiniciar el helper.";
+"Could not unregister the helper: %@" = "No se pudo desregistrar el helper: %@";
+"Could not register the helper: %@" = "No se pudo registrar el helper: %@";

@@ -469,3 +469,11 @@
 "12 months" = "12 months";
 "percentage points" = "percentage points";
 "Durations and Wh use consecutive readings with recorded context. Older readings and gaps can reduce coverage." = "Durations and Wh use consecutive readings with recorded context. Older readings and gaps can reduce coverage.";
+
+/* Helper restart */
+"Restart Helper" = "Restart Helper";
+"Helper restarted." = "Helper restarted.";
+"Could not reset charging before restarting. The helper was left running." = "Could not reset charging before restarting. The helper was left running.";
+"Approve OpenDente in System Settings > Login Items to finish restarting the helper." = "Approve OpenDente in System Settings > Login Items to finish restarting the helper.";
+"Could not unregister the helper: %@" = "Could not unregister the helper: %@";
+"Could not register the helper: %@" = "Could not register the helper: %@";

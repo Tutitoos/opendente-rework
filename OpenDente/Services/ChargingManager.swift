@@ -290,6 +290,26 @@ final class ChargingManager: ObservableObject {
         }
     }
 
+    /// Restart the registered helper from the installed bundle. `helperResponding` false means
+    /// there is no live helper to reset; its own SIGTERM and state-file recovery cover that case.
+    func restartHelper(helperResponding: Bool) async -> HelperRestartResult {
+        guard let client = helper as? HelperClient else { return .resetFailed }
+        let result = await HelperInstaller.restart(using: SystemHelperRegistering()) {
+            guard helperResponding else { return true }
+            return await withCheckedContinuation { continuation in
+                let reply = OnceReply(continuation)
+                client.resetToDefaults { success, _ in reply.finish(success) }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 5) { reply.finish(false) }
+            }
+        }
+        client.disconnect()
+        if result == .restarted || result == .needsApproval {
+            isHelperInstalled = HelperInstaller.isRegistered
+            if isHelperInstalled { connectToHelper() }
+        }
+        return result
+    }
+
     /// Query helper version/API and resync charging state.
     /// Called on initial connection and after helper restarts.
     private func syncWithHelper() {
@@ -1611,5 +1631,19 @@ final class ChargingManager: ObservableObject {
         sleepAssertion.allowSleep()
         isPreventingSleep = false
         mode = .idle
+    }
+}
+
+/// Resumes a continuation exactly once; whichever of the reply and the timeout arrives first wins.
+private final class OnceReply: @unchecked Sendable {
+    private let lock = NSLock()
+    private var continuation: CheckedContinuation<Bool, Never>?
+    init(_ continuation: CheckedContinuation<Bool, Never>) { self.continuation = continuation }
+    func finish(_ value: Bool) {
+        let pending = lock.withLock { () -> CheckedContinuation<Bool, Never>? in
+            defer { continuation = nil }
+            return continuation
+        }
+        pending?.resume(returning: value)
     }
 }

@@ -54,13 +54,13 @@
 - Test: `OpenDenteTests/HelperInstallPolicyTests.swift` (new, Swift Testing)
 
 **Interfaces:**
-- Produces: `enum HelperInstallPolicy { static func action(status: SMAppService.Status, nativeConfirmed: Bool, ownsSMCGate: Bool) -> Action }` with `enum Action { case none, register, unregister }`, in `OpenDente/Services/HelperInstaller.swift`.
+- Produces: `enum HelperInstallPolicy { static func action(status: SMAppService.Status, usingNative: Bool, nativeConfirmed: Bool, ownsSMCGate: Bool) -> Action }` with `enum Action { case none, register, unregister }`, in `OpenDente/Services/HelperInstaller.swift`.
 - Produces: `ChargingManager.nativeControlConfirmed: Bool` (read-only, exposes `nativeSupportConfirmed`) and `ChargingManager.ownsSMCGateForPolicy: Bool` (`ownsSMCChargingGate || ownsSMCDischargeGate || dischargeMayBeActive`).
 
 - [ ] **Step 1:** Write failing tests with exact assertions: `.notRegistered` + native → `.none`; `.notRegistered` + not native → `.register`; `.enabled` + native + `ownsSMCGate == false` → `.unregister`; `.enabled` + native + `ownsSMCGate == true` → `.none`; `.enabled` + not native → `.none`; `.requiresApproval` → `.none` in all cases.
 - [ ] **Step 2:** Run `-only-testing:OpenDenteTests/HelperInstallPolicyTests`. Expected: FAIL (type missing).
 - [ ] **Step 3:** Implement `HelperInstallPolicy.action`; make `AppDelegate.checkHelperStatus` switch on it. `.unregister` uses `try await SMAppService.daemon(plistName:).unregister()` in a `Task`, logs the outcome and sets `charging.isHelperInstalled = false` after success.
-- [ ] **Step 4:** In `SettingsView`, hide the "Privileged Helper" section when `charging.nativeControlConfirmed && HelperInstaller.status == .notRegistered`.
+- [ ] **Step 4:** In `SettingsView`, hide only the `HelperStatusPanel` (keep the "Install Helper" action and note, so a user can still fall back to SMC) when the helper is not installed and native is active.
 - [ ] **Step 5:** Run the new suite plus `HelperStatusMonitorTests` and `NativeChargingManagerTests`. Expected: PASS.
 - [ ] **Step 6:** Commit.
 

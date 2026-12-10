@@ -3,6 +3,8 @@ import SwiftUI
 struct HelperStatusPanel: View {
     @ObservedObject private var language = LanguageManager.shared
     @ObservedObject var monitor = HelperStatusMonitor.shared
+    @State private var isRestarting = false
+    @State private var restartMessage: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -74,11 +76,20 @@ struct HelperStatusPanel: View {
                     .disabled(monitor.isRefreshing)
                 Button(L10n.tr("Check for Updates")) { monitor.checkForUpdates() }
                     .disabled(monitor.latest == .checking)
-                if monitor.isRefreshing || monitor.latest == .checking {
+                Button(L10n.tr("Restart Helper")) { restartHelper() }
+                    .disabled(isRestarting || monitor.snapshot.registration != .enabled)
+                if monitor.isRefreshing || monitor.latest == .checking || isRestarting {
                     ProgressView().controlSize(.small)
                 }
             }
             .controlSize(.regular)
+
+            if let restartMessage {
+                Text(restartMessage)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
 
             DisclosureGroup(L10n.tr("Technical Details")) {
                 VStack(alignment: .leading, spacing: 8) {
@@ -99,6 +110,24 @@ struct HelperStatusPanel: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .task { monitor.refresh() }
+    }
+
+    private func restartHelper() {
+        isRestarting = true
+        restartMessage = nil
+        let responding = monitor.snapshot.connection == .responding
+        Task { @MainActor in
+            let result = await ChargingManager.shared.restartHelper(helperResponding: responding)
+            restartMessage = switch result {
+            case .restarted: L10n.tr("Helper restarted.")
+            case .resetFailed: L10n.tr("Could not reset charging before restarting. The helper was left running.")
+            case .needsApproval: L10n.tr("Approve OpenDente in System Settings > Login Items to finish restarting the helper.")
+            case .unregisterFailed(let detail): L10n.format("Could not unregister the helper: %@", detail)
+            case .registerFailed(let detail): L10n.format("Could not register the helper: %@", detail)
+            }
+            isRestarting = false
+            monitor.refresh()
+        }
     }
 
     private func detailRow(_ title: String, _ value: String) -> some View {

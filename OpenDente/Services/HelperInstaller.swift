@@ -21,6 +21,26 @@ enum HelperInstallPolicy {
     }
 }
 
+/// The registration operations a helper restart needs; fakeable in tests.
+@MainActor
+protocol HelperRegistering {
+    var status: SMAppService.Status { get }
+    func register() throws
+    func unregister() async throws
+}
+
+struct SystemHelperRegistering: HelperRegistering {
+    private var service: SMAppService { SMAppService.daemon(plistName: HelperConstants.launchdPlistName) }
+    var status: SMAppService.Status { service.status }
+    func register() throws { try service.register() }
+    func unregister() async throws { try await service.unregister() }
+}
+
+enum HelperRestartResult: Equatable {
+    case restarted, resetFailed, needsApproval
+    case unregisterFailed(String), registerFailed(String)
+}
+
 /// Manages registration of the privileged helper daemon via SMAppService.
 /// Uses the modern SMAppService.daemon() API (macOS 13+), no SMJobBless needed.
 @MainActor
@@ -71,6 +91,23 @@ enum HelperInstaller {
             log.info("Helper daemon unregistered")
         } catch {
             log.error("Failed to unregister helper daemon: \(error.localizedDescription, privacy: .public)")
+        }
+    }
+
+    /// Restart the daemon so it runs the binary of the installed bundle, without root.
+    /// Charging is reset first; a failed reset leaves the running helper untouched.
+    static func restart(using service: any HelperRegistering, reset: () async -> Bool) async -> HelperRestartResult {
+        guard await reset() else { return .resetFailed }
+        do { try await service.unregister() }
+        catch { return .unregisterFailed(error.localizedDescription) }
+        do { try service.register() }
+        catch {
+            return service.status == .requiresApproval ? .needsApproval : .registerFailed(error.localizedDescription)
+        }
+        switch service.status {
+        case .enabled: return .restarted
+        case .requiresApproval: return .needsApproval
+        default: return .registerFailed(String(describing: service.status))
         }
     }
 
