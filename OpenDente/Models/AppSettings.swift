@@ -211,6 +211,17 @@ final class AppSettings: ObservableObject {
         set { objectWillChange.send(); defaults.set(newValue, forKey: "notifyLongPlugged") }
     }
 
+    /// Start of the current plug-in session and whether its notice was sent; survives relaunch.
+    var pluggedSince: Date? {
+        get { (defaults.object(forKey: "pluggedSince") as? Double).map(Date.init(timeIntervalSince1970:)) }
+        set { defaults.set(newValue?.timeIntervalSince1970, forKey: "pluggedSince") }
+    }
+
+    var longPluggedNotified: Bool {
+        get { defaults.bool(forKey: "longPluggedNotified") }
+        set { defaults.set(newValue, forKey: "longPluggedNotified") }
+    }
+
     /// Hours plugged in at the limit before the long-plugged notice (1-72).
     var longPluggedHours: Int {
         get {

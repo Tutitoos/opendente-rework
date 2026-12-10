@@ -322,10 +322,10 @@ final class ChargingManager: ObservableObject {
             }
         }
         client.disconnect()
-        if result == .restarted || result == .needsApproval {
-            isHelperInstalled = HelperInstaller.isRegistered
-            if isHelperInstalled { connectToHelper() }
-        }
+        // Every outcome reconnects: a failed reset leaves the helper registered, and a failed
+        // re-register leaves it gone; either way the app must not keep a stale latched state.
+        isHelperInstalled = HelperInstaller.isRegistered
+        if isHelperInstalled { connectToHelper() }
         return result
     }
 
@@ -443,7 +443,21 @@ final class ChargingManager: ObservableObject {
         }
     }
 
+    /// Poll-driven reads of the private PowerUI policy are synchronous XPC calls; user and event
+    /// driven refreshes stay immediate.
+    var nativePolicyRefreshInterval: TimeInterval = 30
+    private var lastNativePolicyRefresh: Date?
+
+    private func nativePolicyRefreshDue() -> Bool {
+        let date = Date()
+        if let last = lastNativePolicyRefresh, last <= date, date.timeIntervalSince(last) < nativePolicyRefreshInterval {
+            return false
+        }
+        return true
+    }
+
     func refreshNativeChargingPolicy() {
+        lastNativePolicyRefresh = Date()
         refreshNativeChargeLimit()
         refreshOptimizedCharging()
     }
@@ -514,10 +528,6 @@ final class ChargingManager: ObservableObject {
         if !nativeInitializationAttempted { initializeNativeChargeLimit() }
         if usesNativePolicy {
             guard !isReleasingSMCForNative else { return false }
-            if !nativeInitializationAttempted {
-                nativeInitializationAttempted = true
-                lastObservedSettingsLimit = settings.chargeLimit
-            }
             enterNativePolicyIfNeeded()
             refreshNativeChargeLimit()
             policyEvents.send(.limitRequested(limit))
@@ -827,7 +837,7 @@ final class ChargingManager: ObservableObject {
         // Preserve gates, thermal holds, cancellation and sleep tracking until
         // the next valid snapshot instead of applying invented percentage data.
         latestBatteryReadingValid = state.hasValidBatteryReading
-        if nativeChargeLimitControl != nil { refreshNativeChargingPolicy() }
+        if nativeChargeLimitControl != nil, nativePolicyRefreshDue() { refreshNativeChargingPolicy() }
         limitScheduler?.evaluate()
         if usesNativePolicy {
             guard state.hasValidBatteryReading else { return }
@@ -1204,6 +1214,7 @@ final class ChargingManager: ObservableObject {
             || (mode == .discharging && (state.adapterPower.map { $0 >= 0.1 } ?? true))
         let shouldPrevent = adapterPresent
             && pct != settings.chargeLimit
+            && !systemChargeLimitConflict
             && (mode == .charging || mode == .discharging)
 
         if shouldPrevent && !isPreventingSleep {
@@ -1474,6 +1485,8 @@ final class ChargingManager: ObservableObject {
                     pendingDischargeCompletion = false
                     if mode == .discharging, command.modeAfterStop != nil {
                         mode = modeAfterDischargeStop
+                        // A failed stop wiped the inhibit queued behind it.
+                        if mode == .heatProtection { inhibitCharging() }
                     }
                     if command.reportsDischargeCompletion {
                         events.send(.dischargeCompleted)

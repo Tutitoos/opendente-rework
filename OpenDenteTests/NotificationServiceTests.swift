@@ -120,6 +120,21 @@ final class NotificationServiceTests: XCTestCase {
         XCTAssertEqual(sender.requests.count, 2)
     }
 
+    func testLongPlugged_sessionSurvivesARelaunchWithoutRepeatingTheNotice() {
+        let clock = Clock()
+        let first = longPluggedService(clock)
+        let plugged = makeBatteryState(percentage: 80)
+        first.handlePluggedDuration(plugged, mode: .paused, settings: settings)
+        clock.date.addTimeInterval(13 * 3600)
+        first.handlePluggedDuration(plugged, mode: .paused, settings: settings)
+        XCTAssertEqual(sender.requests.count, 1)
+        // Relaunch: a new service instance over the same settings.
+        let relaunched = NotificationService(sender: sender, now: { clock.date })
+        clock.date.addTimeInterval(13 * 3600)
+        relaunched.handlePluggedDuration(plugged, mode: .paused, settings: settings)
+        XCTAssertEqual(sender.requests.count, 1)
+    }
+
     func testLongPlugged_isOffByDefaultAndSurvivesAClockSetBackwards() {
         let clock = Clock()
         let service = NotificationService(sender: sender, now: { clock.date })

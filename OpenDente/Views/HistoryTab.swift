@@ -297,6 +297,7 @@ struct HistoryTab: View {
     private func reload() async {
         let selectedMetric = metric
         loading = true
+        defer { loading = false }
         let end = Date()
         let since = end.addingTimeInterval(-Double(range.rawValue) * 86_400)
         do {
@@ -312,7 +313,6 @@ struct HistoryTab: View {
             guard !Task.isCancelled else { return }
             self.error = error.localizedDescription
         }
-        loading = false
     }
 
     private func exportCSV() {

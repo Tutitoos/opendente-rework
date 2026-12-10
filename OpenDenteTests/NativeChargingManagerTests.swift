@@ -495,6 +495,19 @@ struct NativeChargingManagerTests {
         #expect(fixture.native.writes == [90])
     }
 
+    @Test func pollsDoNotRereadTheNativePolicyWithinTheRefreshInterval() {
+        let fixture = NativeManagerFixture(nativeLimit: 80)
+        defer { fixture.cleanUp() }
+        fixture.manager.start()
+        fixture.manager.nativePolicyRefreshInterval = 30
+        fixture.manager.refreshNativeChargingPolicy()
+        let reads = fixture.native.readCount
+        for _ in 0..<5 { fixture.manager.evaluateState(makeBatteryState(percentage: 70)) }
+        #expect(fixture.native.readCount == reads)
+        fixture.manager.refreshNativeChargingPolicyFromUser()
+        #expect(fixture.native.readCount > reads)
+    }
+
     @Test func userRefreshRetriesAFailedSMCReleaseButPollingDoesNot() {
         let fixture = NativeManagerFixture()
         defer { fixture.cleanUp() }
@@ -543,6 +556,7 @@ struct NativeChargingManagerTests {
         let manager = ChargingManager(settings: fixture.settings, helper: deferred,
                                       battery: fixture.battery, sleepAssertion: fixture.sleep,
                                       nativeChargeLimitControl: fixture.native)
+        manager.nativePolicyRefreshInterval = 0
         // An unsupported first discovery may fall back to SMC; hold its enable
         // reply while a later pause waits in FIFO.
         fixture.native.readError = NativeChargeLimitError.unavailable
@@ -755,6 +769,8 @@ private final class NativeManagerFixture {
         manager = ChargingManager(settings: settings, helper: helper, battery: battery,
                                   sleepAssertion: sleep, nativeChargeLimitControl: native,
                                   smcChargingAPIDetector: { smcAPI })
+        // Tests drive polls back to back; the production throttle has its own test.
+        manager.nativePolicyRefreshInterval = 0
     }
 
     func cleanUp() { settings.defaults.removePersistentDomain(forName: suite) }

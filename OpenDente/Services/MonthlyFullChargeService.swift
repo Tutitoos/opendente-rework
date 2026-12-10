@@ -83,7 +83,7 @@ final class MonthlyFullChargeService: ObservableObject {
     private var sawFullBattery: Bool
 
     init(settings: AppSettings, battery: BatteryService, control: any MonthlyFullChargeControl,
-         now: @escaping () -> Date = Date.init, calendar: Calendar = .current,
+         now: @escaping () -> Date = Date.init, calendar: Calendar = .autoupdatingCurrent,
          policyEvents: AnyPublisher<NativeChargingPolicyEvent, Never>? = nil,
          pollingInterval: TimeInterval? = 60, policyReady: @escaping () -> Bool = { true },
          journal: (any MonthlyFullChargeJournal)? = nil) {
@@ -284,8 +284,8 @@ final class MonthlyFullChargeService: ObservableObject {
             return
         }
         guard policyReady() else {
+            reportPending("smcRecovery")
             status = .scheduled
-            events.send(.pending(reason: "smcRecovery"))
             return
         }
         refreshAvailability()
@@ -335,6 +335,15 @@ final class MonthlyFullChargeService: ObservableObject {
         events.send(.scheduled(next))
     }
 
+    /// Polled every 2 s: a condition that persists is reported once, not on every evaluation.
+    private var lastPendingReason: String?
+
+    private func reportPending(_ reason: String) {
+        guard lastPendingReason != reason else { return }
+        lastPendingReason = reason
+        events.send(.pending(reason: reason))
+    }
+
     private func beginCycle() {
         do {
             let previous = try control.readFullChargePolicy()
@@ -342,10 +351,11 @@ final class MonthlyFullChargeService: ObservableObject {
             // or another app. Observe its100% result if it happens naturally.
             guard !previous.chargeLimit.isTemporaryOverride,
                   previous.optimizedChargingState != 2, previous.optimizedChargingState != 3 else {
+                reportPending("systemOverride")
                 status = .scheduled
-                events.send(.pending(reason: "systemOverride"))
                 return
             }
+            lastPendingReason = nil
             var cycle = MonthlyFullChargeCycle(id: UUID(), startedAt: now(), previousPolicy: previous,
                                                temporaryPolicy: nil, reachedFullAt: nil, restorationPending: false)
             try persistCycle(cycle)

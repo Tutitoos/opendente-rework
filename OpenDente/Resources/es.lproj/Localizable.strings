@@ -501,3 +501,5 @@
 "Plugged In for a Long Time" = "Enchufado durante mucho tiempo";
 "Your Mac has been plugged in at the charge limit for %d hours." = "Tu Mac lleva %d horas enchufado en el límite de carga.";
 "After %d hours at the limit" = "Tras %d horas en el límite";
+
+"This rule never applies." = "Esta regla nunca se aplica.";

@@ -37,7 +37,7 @@ struct SetChargeLimitIntent: AppIntent {
     func perform() async throws -> some IntentResult & ProvidesDialog {
         let charging = ChargingManager.shared
         let text = try IntentActions.setChargeLimit(limit, apply: { charging.setChargeLimit($0) },
-                                                    reason: { charging.localizedNativeChargeLimitError })
+                                                    reason: { charging.isUsingNativeChargeLimit ? charging.localizedNativeChargeLimitError : nil })
         return .result(dialog: IntentDialog(stringLiteral: text))
     }
 }

@@ -84,16 +84,6 @@ enum HelperInstaller {
         }
     }
 
-    /// Unregister the helper daemon
-    static func unregister() {
-        do {
-            try service.unregister()
-            log.info("Helper daemon unregistered")
-        } catch {
-            log.error("Failed to unregister helper daemon: \(error.localizedDescription, privacy: .public)")
-        }
-    }
-
     /// Restart the daemon so it runs the binary of the installed bundle, without root.
     /// Charging is reset first; a failed reset leaves the running helper untouched.
     static func restart(using service: any HelperRegistering, reset: () async -> Bool) async -> HelperRestartResult {

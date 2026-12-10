@@ -29,8 +29,6 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate {
     private let sender: any NotificationDelivering
     private let now: () -> Date
     private var deliveryGeneration = 0
-    private var pluggedSince: Date?
-    private var didNotifyLongPlugged = false
 
     init(sender: (any NotificationDelivering)? = nil, now: @escaping () -> Date = Date.init) {
         self.now = now
@@ -185,17 +183,20 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate {
                                controlAvailable: Bool = true) {
         guard state.hasValidBatteryReading else { return }
         guard state.isPluggedIn else {
-            pluggedSince = nil
-            didNotifyLongPlugged = false
+            settings.pluggedSince = nil
+            settings.longPluggedNotified = false
             if lastEvent == .longPlugged { lastEvent = nil }
             return
         }
         let date = now()
         // A clock set backwards must not leave the session start in the future.
-        if pluggedSince == nil || pluggedSince! > date { pluggedSince = date }
-        guard controlAvailable, mode == .paused, !didNotifyLongPlugged,
-              date.timeIntervalSince(pluggedSince!) >= Double(settings.longPluggedHours) * 3600 else { return }
-        didNotifyLongPlugged = true
+        if settings.pluggedSince.map({ $0 > date }) ?? true {
+            settings.pluggedSince = date
+            settings.longPluggedNotified = false
+        }
+        guard controlAvailable, mode == .paused, !settings.longPluggedNotified,
+              date.timeIntervalSince(settings.pluggedSince!) >= Double(settings.longPluggedHours) * 3600 else { return }
+        settings.longPluggedNotified = true
         send(.longPlugged, settings: settings)
     }
 

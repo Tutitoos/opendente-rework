@@ -81,6 +81,23 @@ struct MonthlyFullChargeServiceTests {
         #expect(f.control.policy.chargeLimit.nativeFeatureState == 3)
     }
 
+    @Test func macOSOverrideReportsPendingOnceNotOnEveryPoll() {
+        let f = MonthlyFixture()
+        defer { f.cleanUp() }
+        var pending = 0
+        let observer = f.service.events.sink { event in if case .pending = event { pending += 1 } }
+        defer { observer.cancel() }
+        f.control.policy = NativeChargingPolicySnapshot(chargeLimit: monthlyLimit(80),
+                                                        optimizedChargingEnabled: true, optimizedChargingState: 2)
+        f.service.setEnabled(true)
+        f.service.setNextChargeDate(f.clock.date.addingTimeInterval(-86400))
+        let plugged = makeBatteryState(percentage: 80, isCharging: true)
+        for _ in 0..<5 { f.service.evaluate(plugged) }
+        #expect(f.service.status == .scheduled)
+        #expect(pending == 1)
+        #expect(f.control.begins == 0)
+    }
+
     @Test func onlyObserved100CompletesAndRestores() {
         let f = MonthlyFixture()
         defer { f.cleanUp() }

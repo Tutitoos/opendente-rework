@@ -311,7 +311,11 @@ final class HelperDelegate: NSObject, NSXPCListenerDelegate, HelperProtocol, @un
 
     func getVersion(reply: @escaping (String) -> Void) { reply(HelperConstants.helperVersion) }
     func getChargingAPI(reply: @escaping (String) -> Void) {
-        let api = lock.withLock { chargingAPI }
+        // A failed startup probe leaves .unknown; probe again rather than report it as a fact.
+        let api = lock.withLock {
+            if chargingAPI == .unknown { _ = refreshCapabilitiesLocked() }
+            return chargingAPI
+        }
         switch api {
         case .legacy: reply("legacy")
         case .tahoe: reply("tahoe")

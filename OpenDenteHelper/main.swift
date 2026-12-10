@@ -22,16 +22,18 @@ delegate = HelperDelegate(watchdog: watchdog)
 
 // Unsigned and ad-hoc builds may run hardware-free tests, but must never serve clients.
 let listener = NSXPCListener(machServiceName: HelperConstants.machServiceName)
-guard delegate.configureAuthorization(on: listener) else { exit(EXIT_FAILURE) }
-listener.delegate = delegate
-
 // MARK: - Crash Recovery (Layer 2)
 
-// If previous instance had charging inhibited (crash), reset immediately
+// Runs before the signature guard: releasing the gate needs no trusted caller, and a helper
+// that exits must never leave charging inhibited.
 if delegate.requiresRecovery {
     log.warning("Previous instance had charging inhibited — resetting to safe defaults")
     delegate.resetChargingDirect()
 }
+
+guard delegate.configureAuthorization(on: listener) else { exit(EXIT_FAILURE) }
+listener.delegate = delegate
+
 
 // MARK: - Signal Handlers (Layer 1)
 

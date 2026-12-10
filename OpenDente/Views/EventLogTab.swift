@@ -237,8 +237,7 @@ struct EventLogTab: View {
                 Button(L10n.tr("Clear Events…"), role: .destructive) { showClearConfirmation = true }
             }.font(.caption)
         }.padding(20)
-        .task { await reload() }
-        .onChange(of: recorder.eventRevision) { _, _ in Task { await reload() } }
+        .task(id: recorder.eventRevision) { await reload() }
         .confirmationDialog(L10n.tr("Clear all local events?"), isPresented: $showClearConfirmation) {
             Button(L10n.tr("Clear Events"), role: .destructive) {
                 Task {

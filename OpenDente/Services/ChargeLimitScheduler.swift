@@ -16,7 +16,7 @@ final class ChargeLimitScheduler {
 
     /// - `canChange` is false while a temporary override (monthly or one-off full charge) or a
     ///   backend handoff is in progress; the scheduler then waits instead of fighting it.
-    init(settings: AppSettings, now: @escaping () -> Date = Date.init, calendar: Calendar = .current,
+    init(settings: AppSettings, now: @escaping () -> Date = Date.init, calendar: Calendar = .autoupdatingCurrent,
          currentLimit: @escaping () -> Int, apply: @escaping (Int) -> Bool, canChange: @escaping () -> Bool) {
         self.settings = settings
         self.now = now

@@ -307,6 +307,16 @@ struct HelperSafetyTests {
         #expect(state.state == .normal)
     }
 
+    @Test("getChargingAPI probes again when the startup probe left the API unknown")
+    func chargingAPIReprobesWhenUnknown() {
+        let state = MemoryState(.normal)
+        let smc = MockSMC(state: state, openFailures: 1)
+        let delegate = HelperDelegate(watchdog: MockWatchdog(), smc: smc, stateStore: state)
+        var api = ""
+        delegate.getChargingAPI { api = $0 }
+        #expect(api == "legacy")
+    }
+
     @Test("Heartbeats retry failed inherited-discharge recovery even with a live client", arguments: [false, true])
     func heartbeatRetriesInheritedRecovery(tahoe: Bool) {
         let state = MemoryState(.inhibited)

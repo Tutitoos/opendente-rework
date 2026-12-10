@@ -99,6 +99,31 @@ final class ChargingControlRegressionTests: XCTestCase {
         XCTAssertFalse(manager.isPreventingSleep)
     }
 
+    func testSystemChargeLimitConflictReleasesTheSleepAssertion() {
+        settings.disableSleepUntilChargeLimit = true
+        settings.chargeLimit = 90
+        // macOS's own limit (NotChargingReason bit 24) keeps the battery at 80%.
+        let blocked = makeBatteryState(percentage: 80, isCharging: false, notChargingReason: 0x1000000)
+        manager.evaluateState(blocked)
+        XCTAssertTrue(manager.systemChargeLimitConflict)
+        XCTAssertFalse(manager.isPreventingSleep, "Charging cannot progress, so the Mac must be allowed to sleep")
+    }
+
+    func testFailedDischargeStopDuringHeatHoldReinhibitsAfterTheRetrySucceeds() {
+        settings.heatProtectionEnabled = true
+        settings.heatProtectionTemp = 35
+        manager.startDischarge()
+        manager.evaluateState(makeBatteryState(percentage: 84, adapterPower: 30))
+        helper.shouldFail = true
+        manager.evaluateState(makeBatteryState(percentage: 84, temperature: 40, adapterPower: 30))
+        helper.shouldFail = false
+        helper.clearCalls()
+        manager.lastInhibitTime = nil
+        manager.evaluateState(makeBatteryState(percentage: 84, temperature: 40, adapterPower: 30))
+        XCTAssertEqual(manager.mode, .heatProtection)
+        XCTAssertEqual(helper.calls, [.forceDischarge(enable: false), .inhibitCharging])
+    }
+
     func testMissingTemperatureDoesNotCancelActiveHeatCooldown() {
         settings.heatProtectionEnabled = true
         settings.heatProtectionTemp = 35

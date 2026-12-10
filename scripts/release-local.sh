@@ -26,6 +26,7 @@ cd "$ROOT"
 [ -z "$(git status --porcelain)" ] || { echo "working tree is dirty; commit first" >&2; exit 1; }
 [[ "$IDENTITY" =~ ^[0-9A-Fa-f]{40}$ ]] || { echo "OPENDENTE_IDENTITY must be a 40-char SHA-1" >&2; exit 1; }
 
+[ -d "$TARGET" ] || { echo "$TARGET is not installed; this script only replaces an existing install" >&2; exit 1; }
 OLD="$(defaults read "$TARGET/Contents/Info" CFBundleVersion 2>/dev/null || echo 0)"
 [ "$BUILD" -gt "$OLD" ] || { echo "build $BUILD must be greater than installed build $OLD" >&2; exit 1; }
 

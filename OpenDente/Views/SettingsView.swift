@@ -593,7 +593,8 @@ struct ChargingTab: View {
 
     private var scheduleLimitChoices: [Int] {
         if charging.isUsingNativeChargeLimit {
-            return charging.availableNativeChargeLimits.isEmpty ? [80, 85, 90, 95, 100] : charging.availableNativeChargeLimits
+            // Empty until macOS reports its steps: a guessed value could be rejected for the whole window.
+            return charging.availableNativeChargeLimits
         }
         return Array(stride(from: 20, through: 100, by: 5))
     }
@@ -608,7 +609,7 @@ struct ChargingTab: View {
         Section {
             ForEach(settings.chargeLimitSchedule.rules) { rule in
                 ChargeLimitRuleRow(
-                    rule: rule, limits: scheduleLimitChoices, locale: language.locale,
+                    rule: rule, limits: Set(scheduleLimitChoices + [rule.limit]).sorted(), locale: language.locale,
                     onChange: { changed in updateRules { rules in
                         if let index = rules.firstIndex(where: { $0.id == changed.id }) { rules[index] = changed }
                     } },
@@ -1131,6 +1132,11 @@ private struct ChargeLimitRuleRow: View {
                 }
                 .labelsHidden()
                 .frame(width: 80)
+            }
+            if rule.weekdays.isEmpty || rule.startMinute == rule.endMinute {
+                Text(L10n.tr("This rule never applies."))
+                    .font(.caption)
+                    .foregroundStyle(.orange)
             }
         }
         .padding(.vertical, 2)
