@@ -258,18 +258,25 @@ final class HelperDelegate: NSObject, NSXPCListenerDelegate, HelperProtocol, @un
         let detectionFailures = refreshCapabilitiesLocked()
         var failures = detectionFailures.map(\.message)
         var criticalFailure = detectionFailures.contains { $0.key != "ACLC" }
-        if hasDischargeControl {
-            do { try writeChecked(dischargeKey, [0]) }
-            catch { criticalFailure = true; failures.append(error.localizedDescription) }
-        }
-        do {
-            for (key, bytes) in try chargingWrites(inhibited: false) {
-                do { try writeChecked(key, bytes) }
+        // A Mac without CHTE/CH0B was never controllable (every control path refuses
+        // .unknown), so no charging or discharge override can exist to restore. A
+        // failed detection is already in `failures` above and still blocks success.
+        if chargingAPI != .unknown {
+            if hasDischargeControl {
+                do { try writeChecked(dischargeKey, [0]) }
                 catch { criticalFailure = true; failures.append(error.localizedDescription) }
             }
-        } catch { criticalFailure = true; failures.append(error.localizedDescription) }
+            do {
+                for (key, bytes) in try chargingWrites(inhibited: false) {
+                    do { try writeChecked(key, bytes) }
+                    catch { criticalFailure = true; failures.append(error.localizedDescription) }
+                }
+            } catch { criticalFailure = true; failures.append(error.localizedDescription) }
+        }
         if hasMagSafeLED {
-            do { try writeChecked("ACLC", [HelperConstants.ledAuto]) }
+            // In automatic mode ACLC reads back the live LED colour, not the 0 written,
+            // so only the write itself can be confirmed.
+            do { try smc.writeKey("ACLC", bytes: [HelperConstants.ledAuto]) }
             catch { failures.append(error.localizedDescription) }
         }
         if failures.isEmpty {

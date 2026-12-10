@@ -47,20 +47,23 @@ private final class MockSMC: HelperSMC, @unchecked Sendable {
     private let failingKeys: Set<String>
     private let failingNonzeroKeys: Set<String>
     private let ignoredNonzeroKeys: Set<String>
+    private let stuckKeys: Set<String>
     private let state: MemoryState?
     private var unmarkedMutation = false
     private var openFailures: Int
     private var isOpen = false
     private var metadataFailures: [String: Int]
     init(tahoe: Bool = false, discharge: Bool = true, led: Bool = true,
+         charging: Bool = true, stuckKeys: Set<String> = [],
          failingKeys: Set<String> = [], failingNonzeroKeys: Set<String> = [],
          ignoredNonzeroKeys: Set<String> = [], state: MemoryState? = nil,
          openFailures: Int = 0, metadataFailures: [String: Int] = [:],
          inheritedDischarge: Bool = false) {
-        values = tahoe ? ["CHTE": [inheritedDischarge ? 1 : 0, 0, 0, 0]]
+        values = !charging ? [:] : tahoe ? ["CHTE": [inheritedDischarge ? 1 : 0, 0, 0, 0]]
                        : ["CH0B": [inheritedDischarge ? 2 : 0], "CH0C": [inheritedDischarge ? 2 : 0]]
-        if discharge { values[tahoe ? "CHIE" : "CH0I"] = [inheritedDischarge ? (tahoe ? 8 : 1) : 0] }
-        if led { values["ACLC"] = [0] }
+        self.stuckKeys = stuckKeys
+        if charging && discharge { values[tahoe ? "CHIE" : "CH0I"] = [inheritedDischarge ? (tahoe ? 8 : 1) : 0] }
+        if led { values["ACLC"] = [stuckKeys.contains("ACLC") ? 3 : 0] }
         self.failingKeys = failingKeys; self.failingNonzeroKeys = failingNonzeroKeys
         self.ignoredNonzeroKeys = ignoredNonzeroKeys; self.state = state
         self.openFailures = openFailures; self.metadataFailures = metadataFailures
@@ -97,6 +100,7 @@ private final class MockSMC: HelperSMC, @unchecked Sendable {
             if bytes.contains(where: { $0 != 0 }), let state, state.state != .inhibited { unmarkedMutation = true }
             if failingKeys.contains(key) || (bytes.first != 0 && failingNonzeroKeys.contains(key)) { throw FixtureError.injected }
             if bytes.first != 0 && ignoredNonzeroKeys.contains(key) { return }
+            if stuckKeys.contains(key) { return }
             values[key] = bytes
         }
     }
@@ -122,6 +126,26 @@ struct HelperSafetyTests {
         #expect(smc.writes.contains(.init(key: tahoe ? "CHTE" : "CH0B", bytes: tahoe ? [0, 0, 0, 0] : [0])))
         #expect(smc.writes.contains(.init(key: "ACLC", bytes: [0])))
         #expect(state.state == .inhibited)
+        #expect(delegate.requiresRecovery)
+    }
+
+    @Test("A Mac without SMC charging keys has nothing to restore, so recovery completes")
+    func uncontrollableMacCompletesRecovery() {
+        let state = MemoryState(.inhibited)
+        let smc = MockSMC(charging: false, stuckKeys: ["ACLC"], state: state)
+        let delegate = HelperDelegate(watchdog: MockWatchdog(), smc: smc, stateStore: state)
+        #expect(delegate.resetChargingDirect())
+        #expect(state.state == .normal)
+        #expect(!delegate.requiresRecovery)
+        #expect(!smc.writes.contains { $0.key == "CH0I" || $0.key == "CH0B" || $0.key == "CHTE" })
+    }
+
+    @Test("A failed capability probe on an unknown API still blocks a clean reset")
+    func unknownApiFromFailedDetectionStaysUnrecovered() {
+        let state = MemoryState(.inhibited)
+        let smc = MockSMC(charging: false, state: state, metadataFailures: ["CHTE": 5])
+        let delegate = HelperDelegate(watchdog: MockWatchdog(), smc: smc, stateStore: state)
+        #expect(!delegate.resetChargingDirect())
         #expect(delegate.requiresRecovery)
     }
 
